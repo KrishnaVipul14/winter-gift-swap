@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { campusEmail, configuredCampusDomain, SwapService, type Wishlist } from './index';
+import { campusEmail, configuredCampusDomain, SwapService, type Report, type Wishlist } from './index';
 import { MemoryStore } from './memory';
 
 const campus = 'students.example.edu';
@@ -81,7 +81,7 @@ test('concurrent likes and locks produce one match and one commitment', async ()
   await assert.rejects(ari.execute('lock', { pair, choice: { mode: 'discussed' } }), /already locked/);
 });
 
-async function finish(report: 'met' | 'issue') {
+async function finish(report: Report) {
   const { ari, mira, dev } = await setup();
   await ari.execute('swipe', { peer: 'mira', direction: 'like' });
   await mira.execute('swipe', { peer: 'ari', direction: 'like' });
@@ -134,4 +134,28 @@ test('a budget edit racing the mutual like prevents a stale match', async () => 
   await ari.execute('swipe', { peer: 'mira', direction: 'like' });
   await assert.rejects(mira.execute('swipe', { peer: 'ari', direction: 'like' }), /no longer available/);
   assert.equal((await ari.execute('dashboard', undefined)).swaps.length, 0);
+});
+
+test('only participants who still owe a check-in see a reminder after 24 hours', async () => {
+  const { store, ari, mira } = await setup();
+  const pair = 'ari:mira';
+  await ari.execute('swipe', { peer: 'mira', direction: 'like' });
+  await mira.execute('swipe', { peer: 'ari', direction: 'like' });
+  await ari.execute('lock', { pair, choice: { mode: 'surprise' } });
+  const locked = await mira.execute('lock', { pair, choice: { mode: 'surprise' } });
+  assert.equal(locked.checkInDue, false);
+  const previous = await store.getPair(campus, pair);
+  assert.ok(previous);
+  const yesterday = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  assert.equal(await store.putPair(campus, { ...previous, version: previous.version + 1, committedAt: yesterday }, previous), true);
+  assert.equal((await ari.execute('dashboard', undefined)).swaps[0].checkInDue, true);
+  const reported = await ari.execute('checkIn', { pair, report: 'no-show' });
+  assert.equal(reported.checkInDue, false);
+  assert.equal(reported.result, undefined);
+  const peerView = (await mira.execute('thread', { pair })).swap;
+  assert.equal(peerView.checkInDue, true);
+  assert.equal(peerView.myReport, undefined);
+  const outcome = await mira.execute('checkIn', { pair, report: 'met' });
+  assert.equal(outcome.result, 'disputed');
+  assert.equal(outcome.checkInDue, false);
 });

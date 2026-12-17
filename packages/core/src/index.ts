@@ -1,7 +1,7 @@
 export const budgetTiers = [300, 500, 1000, 1500] as const;
 export type Budget = typeof budgetTiers[number];
 export type GiftMode = 'wishlist' | 'discussed' | 'surprise';
-export type Report = 'met' | 'issue';
+export type Report = 'met' | 'no-show' | 'issue';
 export type WishlistItem = { title: string; description: string };
 export type Wishlist = { alias: string; tags: string[]; items: WishlistItem[]; budget: Budget };
 export type Profile = Wishlist & { id: string };
@@ -28,6 +28,7 @@ export type Swap = {
   peerLocked: boolean;
   committedAt?: string;
   myReport?: Report;
+  checkInDue: boolean;
   result?: Pair['result'];
 };
 
@@ -99,10 +100,14 @@ function validateWishlist(input: Wishlist, id: string): Profile {
 function view(pair: Pair, actor: string): Swap {
   requireRule(pair.match && pair.members.includes(actor), 'Swap unavailable.');
   const [own, peer] = pair.match.profiles[0].id === actor ? pair.match.profiles : [...pair.match.profiles].reverse();
+  const myReport = pair.reports[actor];
+  const reminderDelay = 24 * 60 * 60 * 1000;
+  const checkInDue = Boolean(pair.committedAt && !myReport && !pair.result
+    && Date.now() - Date.parse(pair.committedAt) >= reminderDelay);
   return {
     id: pair.id, own, peer, budget: pair.match.budget, myLock: pair.locks[actor],
     peerLocked: Boolean(pair.locks[peer.id]), committedAt: pair.committedAt,
-    myReport: pair.reports[actor], result: pair.result,
+    myReport, checkInDue, result: pair.result,
   };
 }
 
@@ -233,7 +238,7 @@ export class SwapService {
 
   private async checkIn(input: Input<'checkIn'>) {
     this.requirePairId(input?.pair);
-    requireRule(input.report === 'met' || input.report === 'issue', 'Choose a check-in answer.');
+    requireRule(input.report === 'met' || input.report === 'no-show' || input.report === 'issue', 'Choose a check-in answer.');
     const pair = await this.update(input.pair, previous => {
       requireRule(previous, 'Swap unavailable.');
       const swap = view(previous, this.actor);

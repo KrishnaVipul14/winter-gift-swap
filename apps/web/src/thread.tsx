@@ -131,12 +131,16 @@ export function Thread({ initial, actor, api, onBack }: { initial: Swap; actor: 
         </div>
         {swap.committedAt && <div className="commitment">
           <h3><ShieldCheck size={19} /> Private check-in</h3>
+          {swap.checkInDue && !swap.myReport && !swap.result && <p className="notice">If you’ve already met or the plan fell through, you can check in now.</p>}
           {swap.result === 'confirmed' ? <p className="success">Swap confirmed. Both reliability counts increased.</p>
             : swap.result === 'disputed' ? <p>This swap is disputed and remains unresolved.</p>
               : swap.myReport ? <p>Your check-in is recorded. Waiting for your partner.</p>
                 : <div className="form-stack">
                   <label>How did the meetup go?<select value={report} onChange={event => setReport(event.target.value as Report | '')}>
-                    <option value="">Choose after the meetup</option><option value="met">We exchanged gifts</option><option value="issue">There was a problem</option>
+                    <option value="">Choose after the meetup</option>
+                    <option value="met">We exchanged gifts</option>
+                    <option value="no-show">My partner didn’t show up</option>
+                    <option value="issue">There was another problem</option>
                   </select></label>
                   <button className="button secondary" disabled={busy || !report} onClick={() => {
                     if (report) void action(async () => { setSwap(await api('checkIn', { pair: swap.id, report })); });

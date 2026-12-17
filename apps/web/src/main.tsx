@@ -84,6 +84,7 @@ function Workspace({ actor, api }: { actor: string; api: Api }) {
 
   const selected = dashboard && !dashboard.profile ? 'wishlist' : tab;
   const title = titles[selected];
+  const dueCount = dashboard?.swaps.filter(swap => swap.checkInDue).length ?? 0;
   return <main className="workspace">
     <aside className="sidebar">
       <div className="campus-info"><Snowflake size={18} /><div><strong>Campus exchange</strong><small>{campus}</small></div></div>
@@ -135,10 +136,13 @@ function Workspace({ actor, api }: { actor: string; api: Api }) {
         }} />
         : <section className="content-card swap-list">
           <h2>Matches</h2>
+          {dueCount > 0 && <p className="notice" role="status">
+            {dueCount === 1 ? 'One swap is ready for a private check-in.' : `${dueCount} swaps are ready for private check-ins.`}
+          </p>}
           {dashboard.swaps.length ? dashboard.swaps.map(swap => <button className="swap-row" key={swap.id} onClick={() => setActiveSwap(swap)}>
             <div className="swap-avatar">{Array.from(swap.peer.alias)[0]}</div>
             <span><strong>{swap.peer.alias}</strong><small>{rupees(swap.budget)} per gift</small></span>
-            <span className="swap-status">{swap.result === 'confirmed' ? 'Confirmed' : swap.result === 'disputed' ? 'Unresolved' : swap.committedAt ? 'Committed' : 'Matched'}</span>
+            <span className="swap-status">{swap.result === 'confirmed' ? 'Confirmed' : swap.result === 'disputed' ? 'Unresolved' : swap.checkInDue ? 'Check in' : swap.committedAt ? 'Committed' : 'Matched'}</span>
             <ArrowRight size={18} />
           </button>) : <p className="muted">A mutual like opens a private swap here.</p>}
         </section>)}

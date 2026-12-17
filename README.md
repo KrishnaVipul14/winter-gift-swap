@@ -4,6 +4,12 @@ Between Bells is a blind, platonic holiday gift exchange for students on the sam
 
 Inspired by **Secret Santa, Sorted** in the [Winter Hacks brief](https://www.wemakedevs.org/aws/winter). City discovery and AI badges are follow-on ideas. The campus exchange is the scope of this build.
 
+## Workspace
+
+- [Frontend](apps/web/README.md) covers the React app, demo walkthrough, and production configuration.
+- [Backend](amplify/README.md) covers the AWS resources, authorization, state transitions, and deployment handoff.
+- `packages/core` contains shared rules and the demo store.
+
 ## Run locally
 
 Use Node.js 22 or newer and pnpm 10.30.0. From the repository root:
@@ -21,7 +27,7 @@ Open the URL printed by Vite and select **Open the local demo**. The demo runs t
 2. In **Discover**, like Mira. Switch to Mira using the header, then like Ari. The mutual like opens a private chat.
 3. Open the pinned wishlists, read the pinned ₹500 budget, and send a message to agree on the meetup.
 4. Choose a wishlist gift, a gift agreed in chat, or a surprise, then select **Lock gift choice**. Switch to Ari, open the swap, and lock the other gift. The commitment appears once both have locked.
-5. Use **Private check-in** from each account. Two exchange confirmations increase both reliability counts. Reporting a problem leaves the swap unresolved with no reliability credit.
+5. Use **Private check-in** from each account. Two exchange confirmations increase both reliability counts. A no-show or other problem leaves the swap unresolved once both people respond. An in-app reminder appears after 24 hours for participants who still need to check in.
 
 ## AWS architecture
 
