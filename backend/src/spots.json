@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "spotName": "BIT Canteen",
+    "spotAddress": "BIT Main Building, Samanpura, BIT Campus, Patna, Bihar 800014",
+    "spotLat": 25.5956683,
+    "spotLng": 85.0867724
+  },
+  {
+    "spotName": "Sardar-Ji-Bakhsh Coffee, Airport Road",
+    "spotAddress": "Riding Road, Sheikhpura More, Patna, Bihar",
+    "spotLat": 25.602195,
+    "spotLng": 85.0914612
+  }
+]

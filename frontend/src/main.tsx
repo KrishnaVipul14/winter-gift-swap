@@ -102,7 +102,7 @@ function Deck() {
   }
 
   return <section className="frost-form">
-    <h1>Campus wishlists</h1>
+    <h1>BIT Patna wishlists</h1>
     {card ? <>
       <article className="swipe-card" key={card.userId} onPointerDown={event => {
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -328,7 +328,7 @@ function App() {
     </div></header>
     <main className="frost-page">
       {error && <p className="error" role="alert">{error}</p>}
-      {!configured ? <section className="content-card frost-form"><h1>Campus winter gift exchange</h1><p>Connect the FrostSwap API and Cognito user pool to enable sign-in.</p></section>
+      {!configured ? <section className="content-card frost-form"><h1>BIT Patna winter gift exchange</h1><p>Connect the FrostSwap API and Cognito user pool to enable sign-in.</p></section>
         : loading ? <p role="status">Checking your session…</p>
         : !actor ? <AuthForm onReady={async () => { await load(); navigate('/deck'); }} />
         : profile !== undefined && <>

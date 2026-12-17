@@ -28,7 +28,7 @@ npm --prefix frontend run check
 npm --prefix frontend run build
 ```
 
-See the backend and frontend guides for the SAM outputs, deployment variables, and the two-account walkthrough. Configure real public venues in `backend/src/spots.json`; the checked-in catalog starts empty.
+See the backend and frontend guides for the SAM outputs, deployment variables, and the two-account walkthrough. The prototype uses BIT Patna. The shared catalog in `backend/src/spots.json` includes BIT Canteen and a nearby café on Airport Road. Boys Hostel 1, Boys Hostel 2, Boys Hostel 3, and Girls Hostel 1 are campus residences. The meetup picker offers communal venues where participants can meet in person. See the backend guide for the source pins.
 
 ## AWS readiness
 
@@ -38,7 +38,7 @@ See the backend and frontend guides for the SAM outputs, deployment variables, a
 | Nova Lite in Mumbai | AWS documents APAC cross-Region inference support. The default is `apac.amazon.nova-lite-v1:0`. The Region and model ID are configurable. |
 | Target AWS account, available credits, Bedrock runtime call, Cognito email, DynamoDB live transactions, Amplify HTTPS | Pending team AWS setup and deployed verification. |
 | Step Functions, phone geolocation and QR | Trust-engine work follows the deployed compulsory path. |
-| Preset public venues | Team needs to provide verifiable names, addresses, and coordinates. |
+| Preset public venues | BIT Patna catalog populated from public map listings. |
 
 [AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/) · [Nova Lite model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
 
