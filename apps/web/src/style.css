@@ -87,9 +87,13 @@ small { color: var(--muted); }
 .swipe-card { touch-action: pan-y; user-select: none; min-height: 290px; display: flex; flex-direction: column; gap: 1.15rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid #204c3c; border-radius: 17px; background: var(--green); color: #fff; outline: 1px solid #b2c5a2; outline-offset: -8px; }
 .card-top { display: flex; justify-content: space-between; gap: .4rem; flex-wrap: wrap; font-size: .82rem; color: #f3f8ea; }
 .card-top span, .confirmed { display: inline-flex; align-items: center; gap: .35rem; }
-.card-name { display: flex; align-items: center; gap: .8rem; margin: 1.75rem 0 .1rem; min-width: 0; }
+.card-name { display: flex; align-items: center; gap: .8rem; margin: .4rem 0 .1rem; min-width: 0; }
 .card-name h2 { font-size: clamp(2.3rem, 4.5vw, 3.55rem); overflow-wrap: anywhere; }
 .initial { display: grid; place-items: center; width: 64px; height: 64px; flex-shrink: 0; font: 2.1rem var(--display); color: var(--pine); background: var(--leaf); border-radius: 48% 48% 13px 13px; }
+.card-wishlist h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.card-wishlist ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid #aac5b4; }
+.card-wishlist li { padding: .55rem 0; border-bottom: 1px solid #aac5b4; overflow-wrap: anywhere; }
+.card-wishlist p { color: #e8f0d6; font-size: .9rem; margin: .14rem 0 0; }
 .tag-list { display: flex; flex-wrap: wrap; gap: .45rem; }
 .tag-list span, .pill { padding: .27rem .55rem; border-radius: 6px; font-size: .83rem; }
 .tag-list span { border: 1px solid #aac5b4; overflow-wrap: anywhere; max-width: 100%; }

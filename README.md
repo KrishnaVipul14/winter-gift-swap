@@ -1,6 +1,6 @@
 # Between Bells
 
-Between Bells is a blind, platonic holiday gift exchange for students on the same campus. Participants set an INR gift budget, share interests, and discover photo-free cards. A mutual like opens a private conversation and pins both wishlists and the agreed budget.
+Between Bells is a blind, platonic holiday gift exchange for students on the same campus. Participants set an INR gift budget, share interests, and browse photo-free wishlist cards ordered by shared interest tags within their budget tier. A mutual like opens a private conversation and pins both wishlists and the agreed budget.
 
 Inspired by **Secret Santa, Sorted** in the [Winter Hacks brief](https://www.wemakedevs.org/aws/winter). City discovery and AI badges are follow-on ideas. The campus exchange is the scope of this build.
 

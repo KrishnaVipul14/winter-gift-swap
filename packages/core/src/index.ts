@@ -5,7 +5,7 @@ export type Report = 'met' | 'issue';
 export type WishlistItem = { title: string; description: string };
 export type Wishlist = { alias: string; tags: string[]; items: WishlistItem[]; budget: Budget };
 export type Profile = Wishlist & { id: string };
-export type Card = Omit<Profile, 'items'> & { confirmed: number };
+export type Card = Profile & { confirmed: number };
 export type Choice = { mode: GiftMode; itemIndex?: number };
 export type Message = { id: string; from: string; text: string; at: string };
 export type Pair = {
@@ -130,10 +130,18 @@ export class SwapService {
       this.store.reliabilityScores(this.campus),
     ]);
     const actedOn = new Set(pairs.filter(pair => pair.votes[this.actor] || pair.match).map(pair => pair.members.find(id => id !== this.actor)));
+    const interests = new Set(profile.tags);
+    const cards = profiles
+      .filter(candidate => candidate.id !== this.actor && candidate.budget === profile.budget && !actedOn.has(candidate.id))
+      .map(({ id, alias, budget, tags, items }) => ({
+        card: { id, alias, budget, tags, items, confirmed: scores.get(id) ?? 0 },
+        sharedInterests: tags.filter(tag => interests.has(tag)).length,
+      }))
+      .sort((a, b) => b.sharedInterests - a.sharedInterests || a.card.id.localeCompare(b.card.id))
+      .map(({ card }) => card);
     return {
       profile, confirmed: scores.get(this.actor) ?? 0,
-      cards: profiles.filter(candidate => candidate.id !== this.actor && candidate.budget === profile.budget && !actedOn.has(candidate.id))
-        .map(({ items: _items, ...candidate }) => ({ ...candidate, confirmed: scores.get(candidate.id) ?? 0 })),
+      cards,
       swaps: pairs.filter(pair => pair.match).map(pair => view(pair, this.actor)),
     };
   }

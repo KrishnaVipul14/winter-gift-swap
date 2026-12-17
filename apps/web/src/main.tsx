@@ -18,8 +18,8 @@ const sections = [
 ] satisfies { value: Tab; label: string; icon: typeof Gift }[];
 
 const titles = {
-  discover: { heading: 'Something to give.', description: 'Discover people on your campus who share your gift budget.' },
-  wishlist: { heading: 'Make a wish.', description: 'Give your match a few ideas to wrap up.' },
+  discover: { heading: 'Something to give.', description: 'Browse wishlists from people on your campus who share your gift budget.' },
+  wishlist: { heading: 'Make a wish.', description: 'Your campus discovery card shows these gifts and descriptions.' },
   swaps: { heading: 'Your gift swaps.', description: 'Plan your exchange, commit to a gift and check in after you meet.' },
 };
 

@@ -28,17 +28,21 @@ test('campus signup matches an exact verified domain and rejects a subdomain', (
   assert.throws(() => configuredCampusDomain());
 });
 
-test('wishlist validation and budget-filtered campus cards preserve privacy', async () => {
+test('discovery ranks shared interests and exposes only campus wishlist card fields', async () => {
   const { store, ari, dev } = await setup();
   const otherCampus = new SwapService(store, 'another.example.edu', 'outsider');
   await otherCampus.execute('saveWishlist', wishlist);
   await assert.rejects(ari.execute('saveWishlist', { ...wishlist, items: wishlist.items.slice(0, 2) }), /3 or 4/);
   await assert.rejects(ari.execute('saveWishlist', { ...wishlist, items: [...wishlist.items, wishlist.items[0]] }), /different name/);
+  await dev.execute('saveWishlist', { ...wishlist, tags: ['sports'] });
+  const ranked = await ari.execute('dashboard', undefined);
+  assert.deepEqual(ranked.cards.map(card => card.id), ['mira', 'dev']);
   await dev.execute('saveWishlist', { ...wishlist, budget: 1000 });
   const dashboard = await ari.execute('dashboard', undefined);
   assert.deepEqual(dashboard.profile?.tags, ['books', 'tea']);
   assert.deepEqual(dashboard.cards.map(card => card.id), ['mira']);
-  assert.equal('items' in dashboard.cards[0], false);
+  assert.deepEqual(dashboard.cards[0].items, wishlist.items);
+  assert.deepEqual(Object.keys(dashboard.cards[0]).sort(), ['alias', 'budget', 'confirmed', 'id', 'items', 'tags']);
   await ari.execute('swipe', { peer: 'mira', direction: 'pass' });
   assert.deepEqual((await ari.execute('dashboard', undefined)).cards, []);
   await assert.rejects(ari.execute('swipe', { peer: 'mira', direction: 'like' }), /already swiped/);

@@ -33,6 +33,13 @@ export function Discover({ cards, onSwipe, busy }: {
         <span className="initial" aria-hidden="true">{Array.from(card.alias)[0]}</span>
         <h2>{card.alias}</h2>
       </div>
+      <div className="card-wishlist">
+        <h3>Wishlist</h3>
+        <ul>{card.items.map(item => <li key={item.title}>
+          <strong>{item.title}</strong>
+          <p>{item.description}</p>
+        </li>)}</ul>
+      </div>
       <div className="tag-list">{card.tags.map(tag => <span key={tag}>{tag}</span>)}</div>
       {card.confirmed > 0 && <p className="confirmed"><BadgeCheck size={16} /> {card.confirmed} confirmed {card.confirmed === 1 ? 'swap' : 'swaps'}</p>}
     </article>

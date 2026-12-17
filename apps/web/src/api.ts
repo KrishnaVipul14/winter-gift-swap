@@ -36,7 +36,7 @@ export const demoUsers = [
     { title: 'Cinnamon chai', description: 'Loose leaf, if you can find it.' },
     { title: 'Small card game', description: 'Something quick for the common room.' },
   ] },
-  { id: 'mira', alias: 'Mira', tags: ['reading', 'tea', 'making things'], items: [
+  { id: 'mira', alias: 'Mira', tags: ['bookshops', 'tea', 'making things'], items: [
     { title: 'Second-hand mystery novel', description: 'A cosy mystery or anything by Agatha Christie.' },
     { title: 'Ceramic tea cup', description: 'Any small cup with a handle. Blue is my favourite.' },
     { title: 'Washi tape', description: 'A roll with stars, leaves or a simple grid.' },
