@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { campusEmail, configuredCampusDomain, SwapService, type Wishlist } from './index';
+import { MemoryStore } from './memory';
+
+const campus = 'students.example.edu';
+const wishlist: Wishlist = {
+  alias: 'Example student', budget: 500, tags: ['Books', 'books', 'tea'],
+  items: [
+    { title: 'Novel', description: 'A paperback detective story.' },
+    { title: 'Tea', description: 'A blend with ginger.' },
+    { title: 'Notebook', description: 'Something with plain pages.' },
+  ],
+};
+
+async function setup() {
+  const store = new MemoryStore();
+  const users = ['ari', 'mira', 'dev'].map(id => new SwapService(store, campus, id));
+  await Promise.all(users.map(user => user.execute('saveWishlist', wishlist)));
+  return { store, ari: users[0], mira: users[1], dev: users[2] };
+}
+
+test('campus signup matches an exact verified domain and rejects a subdomain', () => {
+  assert.equal(configuredCampusDomain(' STUDENTS.EXAMPLE.EDU '), campus);
+  assert.equal(campusEmail('person@Students.Example.edu', campus), true);
+  assert.equal(campusEmail('person@sub.students.example.edu', campus), false);
+  assert.equal(campusEmail('person@students.example.edu.evil.test', campus), false);
+  assert.throws(() => configuredCampusDomain());
+});
+
+test('wishlist validation and budget-filtered campus cards preserve privacy', async () => {
+  const { store, ari, dev } = await setup();
+  const otherCampus = new SwapService(store, 'another.example.edu', 'outsider');
+  await otherCampus.execute('saveWishlist', wishlist);
+  await assert.rejects(ari.execute('saveWishlist', { ...wishlist, items: wishlist.items.slice(0, 2) }), /3 or 4/);
+  await assert.rejects(ari.execute('saveWishlist', { ...wishlist, items: [...wishlist.items, wishlist.items[0]] }), /different name/);
+  await dev.execute('saveWishlist', { ...wishlist, budget: 1000 });
+  const dashboard = await ari.execute('dashboard', undefined);
+  assert.deepEqual(dashboard.profile?.tags, ['books', 'tea']);
+  assert.deepEqual(dashboard.cards.map(card => card.id), ['mira']);
+  assert.equal('items' in dashboard.cards[0], false);
+  await ari.execute('swipe', { peer: 'mira', direction: 'pass' });
+  assert.deepEqual((await ari.execute('dashboard', undefined)).cards, []);
+  await assert.rejects(ari.execute('swipe', { peer: 'mira', direction: 'like' }), /already swiped/);
+});
+
+test('concurrent likes and locks produce one match and one commitment', async () => {
+  const { store, ari, mira, dev } = await setup();
+  const pair = 'ari:mira';
+  await assert.rejects(ari.execute('sendMessage', { pair, text: 'Hi!' }), /unavailable/);
+  const matches = await Promise.all([
+    ari.execute('swipe', { peer: 'mira', direction: 'like' }),
+    mira.execute('swipe', { peer: 'ari', direction: 'like' }),
+  ]);
+  assert.equal(matches.filter(Boolean).length, 1);
+  assert.equal((await ari.execute('dashboard', undefined)).swaps.length, 1);
+  assert.equal((await mira.execute('dashboard', undefined)).swaps.length, 1);
+  await assert.rejects(dev.execute('thread', { pair }), /unavailable/);
+  await assert.rejects(dev.execute('lock', { pair, choice: { mode: 'surprise' } }), /unavailable/);
+  await assert.rejects(dev.execute('checkIn', { pair, report: 'met' }), /unavailable/);
+  const message = await ari.execute('sendMessage', { pair, text: ' Meet by the library? ' });
+  assert.equal((await mira.execute('thread', { pair })).messages[0].text, 'Meet by the library?');
+  assert.equal(message.from, 'ari');
+  await mira.execute('saveWishlist', { ...wishlist, budget: 1500, alias: 'New nickname' });
+  assert.equal((await ari.execute('thread', { pair })).swap.budget, 500);
+  assert.equal((await ari.execute('thread', { pair })).swap.peer.alias, wishlist.alias);
+  await assert.rejects(ari.execute('checkIn', { pair, report: 'met' }), /Both participants/);
+  await assert.rejects(ari.execute('lock', { pair, choice: { mode: 'wishlist', itemIndex: 5 } }), /pinned wishlist/);
+  const locks = await Promise.all([
+    ari.execute('lock', { pair, choice: { mode: 'wishlist', itemIndex: 0 } }),
+    mira.execute('lock', { pair, choice: { mode: 'surprise' } }),
+  ]);
+  assert.equal(locks.filter(lock => lock.committedAt).length, 1);
+  const committed = (await store.getPair(campus, pair))?.committedAt;
+  assert.ok(committed);
+  assert.equal((await ari.execute('lock', { pair, choice: { mode: 'wishlist', itemIndex: 0 } })).committedAt, committed);
+  await assert.rejects(ari.execute('lock', { pair, choice: { mode: 'discussed' } }), /already locked/);
+});
+
+async function finish(report: 'met' | 'issue') {
+  const { ari, mira, dev } = await setup();
+  await ari.execute('swipe', { peer: 'mira', direction: 'like' });
+  await mira.execute('swipe', { peer: 'ari', direction: 'like' });
+  const pair = 'ari:mira';
+  await ari.execute('lock', { pair, choice: { mode: 'discussed' } });
+  await mira.execute('lock', { pair, choice: { mode: 'surprise' } });
+  await Promise.all([
+    ari.execute('checkIn', { pair, report: 'met' }),
+    mira.execute('checkIn', { pair, report }),
+  ]);
+  const retry = await mira.execute('checkIn', { pair, report });
+  const ariView = (await ari.execute('thread', { pair })).swap;
+  const card = (await dev.execute('dashboard', undefined)).cards.find(candidate => candidate.id === 'ari');
+  return { retry, ariView, card, mira };
+}
+
+test('two private confirmations increment each count exactly once', async () => {
+  const { retry, ariView, card } = await finish('met');
+  assert.equal(retry.result, 'confirmed');
+  assert.equal(ariView.result, 'confirmed');
+  assert.equal(card?.confirmed, 1);
+  assert.equal('reports' in ariView, false);
+  assert.equal('locks' in ariView, false);
+});
+
+test('disputes stay unresolved and award no reliability', async () => {
+  const { retry, ariView, card, mira } = await finish('issue');
+  assert.equal(retry.result, 'disputed');
+  assert.equal(ariView.myReport, 'met');
+  assert.equal(ariView.result, 'disputed');
+  assert.equal(card?.confirmed, 0);
+  await assert.rejects(mira.execute('checkIn', { pair: 'ari:mira', report: 'met' }), /already recorded/);
+});

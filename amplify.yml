@@ -1,0 +1,18 @@
+version: 1
+backend:
+  phases:
+    build:
+      commands:
+        - test -n "$CAMPUS_DOMAIN"
+        - npm exec --yes --package=pnpm@10.30.0 -- pnpm install --frozen-lockfile
+        - npm exec --yes --package=pnpm@10.30.0 -- pnpm exec ampx pipeline-deploy --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID"
+frontend:
+  phases:
+    build:
+      commands:
+        - test -s amplify_outputs.json
+        - VITE_REQUIRE_AWS=1 npm exec --yes --package=pnpm@10.30.0 -- pnpm build
+  artifacts:
+    baseDirectory: apps/web/dist
+    files:
+      - '**/*'

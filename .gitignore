@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.amplify/
+.amplify-hosting/
+cdk.out/
+coverage/
+*.tsbuildinfo
+.env*
+!.env.example
+amplify_outputs.*
+.aws/
+.agents/
+.codex/
+.DS_Store
+*.log
