@@ -37,7 +37,14 @@ export function Thread({ initial, actor, api, onBack }: { initial: Swap; actor: 
       try {
         const result = await api('thread', { pair: initial.id });
         if (active) {
-          setSwap(result.swap);
+          setSwap(current => ({
+            ...result.swap,
+            myLock: result.swap.myLock ?? current.myLock,
+            peerLocked: result.swap.peerLocked || current.peerLocked,
+            committedAt: result.swap.committedAt ?? current.committedAt,
+            myReport: result.swap.myReport ?? current.myReport,
+            result: result.swap.result ?? current.result,
+          }));
           setRecent(current => [...new Map([...current, ...result.messages].map(message => [message.id, message])).values()]
             .sort((a, b) => a.id.localeCompare(b.id)));
           if (!loadedHistory) setCursor(result.next);

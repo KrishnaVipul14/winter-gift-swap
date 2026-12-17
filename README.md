@@ -31,7 +31,7 @@ Open the URL printed by Vite and select **Open the local demo**. The demo runs t
 | Amazon Cognito | Email signup, confirmation codes, sign-in, and password recovery. A pre-signup Lambda accepts only the exact configured campus domain. |
 | Amplify Gen 2 Data / AWS AppSync | Exposes Cognito-authenticated dashboard, command, and chat operations. The web client supplies its Cognito ID token. |
 | AWS Lambda | Requires a verified email in the configured domain, identifies the caller by Cognito subject, and checks swap membership on every private operation. |
-| Amazon DynamoDB | Holds campus profiles and reliability totals, versioned pair state, participant inbox links, and paginated chat messages. Conditional transactions serialize pair changes and award reliability once. |
+| Amazon DynamoDB | Holds campus profiles and reliability totals, versioned pair state, participant inbox links, and paginated chat messages. Conditional transactions serialize pair changes, verify the current wishlist snapshots at match creation, and award reliability once. |
 
 `packages/core` holds the validation and swap rules shared by the AWS resolver and demo. The match pins the profile snapshots and INR tier. Each gift choice and individual check-in answer is visible only to its author. The pair sees commitment and check-in outcomes. The web client polls for incoming messages and state changes.
 
@@ -47,9 +47,10 @@ For local development against a future AWS backend, place its generated `amplify
 pnpm test
 pnpm typecheck
 pnpm build
+pnpm verify:infra
 ```
 
-Local tests exercise domain validation, wishlist rules, budget filtering, participant access, concurrent swipes and locks, private results, confirmed reliability, and unresolved disputes. The browser walkthrough covered wishlist editing, a gesture-based mutual match, pinned wishlists, chat, both locks, both check-ins, and reliability. The desktop and mobile layouts were checked at 1240 and 360 pixels. The Gen 2 backend was synthesized locally with a placeholder campus domain, including both Lambda bundles. Live Cognito email delivery, deployed AppSync, and DynamoDB execution remain for AWS-side verification.
+Local tests exercise Cognito signup and AppSync claim guards, domain validation, wishlist rules, budget filtering, participant access, concurrent swipes and locks, a budget edit racing a match, private results, confirmed reliability, and unresolved disputes. The browser walkthrough covered wishlist editing, a gesture-based mutual match, pinned wishlists, chat, both locks, both check-ins, and reliability. The desktop and mobile layouts were checked at 1240 and 360 pixels. The Gen 2 backend was synthesized locally with a placeholder campus domain, including both Lambda bundles. Live Cognito email delivery, deployed AppSync, and DynamoDB execution remain for AWS-side verification.
 
 ## Codex usage
 

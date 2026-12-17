@@ -144,10 +144,10 @@ export class SwapService {
     return profile;
   }
 
-  private async update(id: string, change: (previous?: Pair) => Pair): Promise<Pair> {
+  private async update(id: string, change: (previous?: Pair) => Pair | Promise<Pair>): Promise<Pair> {
     for (let attempt = 0; attempt < 7; attempt++) {
       const previous = await this.store.getPair(this.campus, id);
-      const next = change(previous);
+      const next = await change(previous);
       if (next === previous || await this.store.putPair(this.campus, { ...next, version: (previous?.version ?? 0) + 1 }, previous)) return next;
       await new Promise(resolve => setTimeout(resolve, 10 * (attempt + 1) + Math.random() * 15));
     }
@@ -159,12 +159,12 @@ export class SwapService {
       && input.peer !== this.actor && (input.direction === 'like' || input.direction === 'pass'), 'Choose a campus card to like or pass.');
     const members = [this.actor, input.peer].sort() as Pair['members'];
     const id = members.join(':');
-    const [first, second] = await Promise.all(members.map(member => this.store.getProfile(this.campus, member)));
-    const pair = await this.update(id, previous => {
+    const pair = await this.update(id, async previous => {
       if (previous?.votes[this.actor]) {
         requireRule(previous.votes[this.actor] === input.direction, 'You already swiped on this card.');
         return previous;
       }
+      const [first, second] = await Promise.all(members.map(member => this.store.getProfile(this.campus, member)));
       requireRule(first && second && first.budget === second.budget, 'This card is no longer available at your budget.');
       const next: Pair = previous ?? { id, members, version: 0, votes: {}, locks: {}, reports: {} };
       const votes = { ...next.votes, [this.actor]: input.direction };

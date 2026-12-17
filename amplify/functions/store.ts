@@ -71,6 +71,13 @@ export class DynamoStore implements Store {
         TableName: this.table, Item: { pk: `MEMBER#${campus}#${member}`, sk: `PAIR#${pair.id}`, data: pair.id },
       } });
     }
+    if (pair.match && !previous?.match) {
+      for (const profile of pair.match.profiles) items.push({ ConditionCheck: {
+        TableName: this.table, Key: { pk: `CAMPUS#${campus}`, sk: `PROFILE#${profile.id}` },
+        ConditionExpression: '#profile = :snapshot', ExpressionAttributeNames: { '#profile': 'data' },
+        ExpressionAttributeValues: { ':snapshot': profile },
+      } });
+    }
     if (pair.result === 'confirmed' && previous?.result !== 'confirmed') {
       for (const member of pair.members) items.push({ Update: {
         TableName: this.table, Key: { pk: `CAMPUS#${campus}`, sk: `SCORE#${member}` },

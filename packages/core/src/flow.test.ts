@@ -111,3 +111,23 @@ test('disputes stay unresolved and award no reliability', async () => {
   assert.equal(card?.confirmed, 0);
   await assert.rejects(mira.execute('checkIn', { pair: 'ari:mira', report: 'met' }), /already recorded/);
 });
+
+test('a budget edit racing the mutual like prevents a stale match', async () => {
+  class EditingStore extends MemoryStore {
+    override async putPair(domain: string, pair: Parameters<MemoryStore['putPair']>[1], previous?: Parameters<MemoryStore['putPair']>[2]) {
+      if (pair.match && !previous?.match) {
+        await this.saveProfile(domain, { ...wishlist, id: 'ari', budget: 1000 });
+      }
+      return super.putPair(domain, pair, previous);
+    }
+  }
+
+  const store = new EditingStore();
+  const ari = new SwapService(store, campus, 'ari');
+  const mira = new SwapService(store, campus, 'mira');
+  await ari.execute('saveWishlist', wishlist);
+  await mira.execute('saveWishlist', wishlist);
+  await ari.execute('swipe', { peer: 'mira', direction: 'like' });
+  await assert.rejects(mira.execute('swipe', { peer: 'ari', direction: 'like' }), /no longer available/);
+  assert.equal((await ari.execute('dashboard', undefined)).swaps.length, 0);
+});

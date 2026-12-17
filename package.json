@@ -7,7 +7,8 @@
     "dev": "pnpm --filter @winter/web dev",
     "build": "pnpm --filter @winter/web build",
     "typecheck": "tsc -p tsconfig.json && pnpm --filter @winter/web typecheck",
-    "test": "tsx --test packages/core/src/*.test.ts"
+    "test": "tsx --test packages/core/src/*.test.ts amplify/functions/*.test.ts",
+    "verify:infra": "node --import tsx scripts/verify-infra.mjs"
   },
   "devDependencies": {
     "@aws-amplify/backend": "^1.16.1",

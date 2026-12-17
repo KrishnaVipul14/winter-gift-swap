@@ -16,6 +16,6 @@ const table = new Table(storage, 'SwapRecords', {
 });
 
 table.grant(backend.swapResolver.resources.lambda,
-  'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query', 'dynamodb:UpdateItem');
+  'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query', 'dynamodb:UpdateItem', 'dynamodb:ConditionCheckItem');
 backend.swapResolver.addEnvironment('SWAP_TABLE', table.tableName);
 backend.addOutput({ custom: { campus_domain: campusDomain } });

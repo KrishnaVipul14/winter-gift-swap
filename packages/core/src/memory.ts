@@ -38,6 +38,8 @@ export class MemoryStore implements Store {
   async putPair(campus: string, pair: Pair, previous?: Pair) {
     const key = `${campus}/${pair.id}`;
     if (this.state.pairs[key]?.version !== previous?.version) return false;
+    if (pair.match && !previous?.match && pair.match.profiles.some(profile =>
+      this.state.profiles[`${campus}/${profile.id}`] !== profile)) return false;
     this.state.pairs[key] = pair;
     if (pair.result === 'confirmed' && previous?.result !== 'confirmed') {
       for (const member of pair.members) {

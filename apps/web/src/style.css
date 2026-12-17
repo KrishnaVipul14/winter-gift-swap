@@ -156,7 +156,8 @@ legend { padding: 0 .3rem; font-weight: 700; }
   .sidebar nav { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; }
   .nav-link { justify-content: center; gap: .35rem; padding-inline: .2rem; font-size: .88rem; }
   .nav-link span { margin-left: 0; }
-  .my-stats { display: none; }
+  .my-stats { align-items: center; margin-top: 0; padding-top: .55rem; font-size: .82rem; }
+  .my-stats div { display: flex; align-items: baseline; gap: .55rem; flex-wrap: wrap; }
   .landing-art { min-height: 240px; }
   .form-row, .wish-fields, .wish-fields:has(.remove) { grid-template-columns: 1fr; }
   .remove { justify-self: start; }
