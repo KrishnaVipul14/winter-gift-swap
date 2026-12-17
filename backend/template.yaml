@@ -57,6 +57,24 @@ Resources:
             - { AttributeName: GSI1PK, KeyType: HASH }
             - { AttributeName: GSI1SK, KeyType: RANGE }
           Projection: { ProjectionType: ALL }
+  Selfies:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, POST]
+            AllowedOrigins: [!Ref FrontendOrigin, 'http://localhost:5173']
+            AllowedHeaders: ['*']
   Signup:
     Type: AWS::Serverless::Function
     Metadata:
@@ -92,7 +110,7 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins: [!Ref FrontendOrigin, 'http://localhost:5173']
-        AllowMethods: [GET, POST, PUT, PATCH, OPTIONS]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
         AllowHeaders: [authorization, content-type]
       Auth:
         DefaultAuthorizer: CampusJwt
@@ -115,6 +133,7 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: !Ref Table
+          SELFIE_BUCKET: !Ref Selfies
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_REGION: !Ref BedrockRegion
           DEMO_MODE_ENABLED: !Ref DemoModeEnabled
@@ -126,6 +145,12 @@ Resources:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
               Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource: !Sub '${Selfies.Arn}/selfies/*'
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt Selfies.Arn
             - Effect: Allow
               Action: states:StartExecution
               Resource: !Ref SwapWorkflow
@@ -163,6 +188,24 @@ Resources:
             ApiId: !Ref Api
             Path: "/profile/budget"
             Method: PATCH
+        GetSelfie:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/selfie
+            Method: GET
+        UploadSelfie:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/selfie
+            Method: POST
+        RemoveSelfie:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/selfie
+            Method: DELETE
         Deck:
           Type: HttpApi
           Properties:

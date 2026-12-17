@@ -9,7 +9,7 @@ This checklist tracks the three team specs in `awh.zip`. Local checks, deployed 
 | B2 Wishlist and tagging | 18+ gate, category presets, three or four gifts, Nova Lite inference, checked JSON and fallback | Verify real Nova Lite output and failure handling on AWS |
 | B3 Discovery and matches | Blind campus/budget filtering, priority/reputation order, gestures and buttons, transactional mutual matches and pointers | Verify two signed-in browsers on the AWS stage |
 | B4 Private chat | Participant authorization, text rendering, 3-second polling, Nova Lite icebreaker and fallback | Verify cross-browser delivery on Amplify HTTPS |
-| B5 Meetup lock | BIT Canteen and Airport Road café presets, counter-proposals, recipient-only acceptance, immutable venue, retryable workflow start | Rehearse two accounts on AWS with the approved venue and exact meeting point |
+| B5 Meetup lock | BIT Canteen, Nescafé and Airport Road café presets, guided setup, IST date and venue review, counter-proposals, recipient-only acceptance, immutable venue, retryable workflow start | Rehearse two accounts on AWS with the approved venue and exact meeting point |
 | B6 Judge access | Re-runnable six-account seed script, three tiers, two pre-made matches, fast-forward and bypass stage settings | Team supplies the demo email domain and enables the judge stage. Seed and verify it from a signed-out browser |
 | B7 Submission | README, architecture, deployment instructions and [write-up and demo run sheet](submission.md) | Add live link, record and publish under-three-minute demo, confirm student verification, and submit once per team |
 | B8 Trust engine | Standard Step Functions wait, evaluate, outcome branches and finalization. DynamoDB transactions apply score and match status once | Verify CloudWatch/Step Functions execution and the 15-second demo on the AWS stage |
@@ -18,7 +18,7 @@ This checklist tracks the three team specs in `awh.zip`. Local checks, deployed 
 | B11 Safety | Block/Report from chat and matches, server-private reports, active lock cancellation, privacy copy and hidden age | Verify workflow cancellation and private reports on AWS |
 | B12 Budget confirmation | Inferred tier UI and authenticated override endpoint | Verify discovery updates after a tier change against the live GSI |
 | B13 Live map and search | Optional after priority acceptance and demo recording | Preset venues cover B5. Places v2 availability and coordinate-storage terms need verification before implementation |
-| B14 Wishlist images | Optional after priority acceptance and demo recording | Needs upload and moderation decisions |
+| B14 Wishlist images | Optional after priority acceptance and demo recording | Private, owner-only onboarding selfies are implemented separately. Public wishlist photos still need moderation decisions. |
 | B15 Titan similarity | Optional after priority acceptance and demo recording | Needs enough same-tier users to evaluate ranking |
 | B16 Reminders | Optional after priority acceptance and demo recording | Team must choose reminder timing and channel |
 | B17 Appeals | Optional after priority acceptance and demo recording | Team must define appeal and score-reversal rules |

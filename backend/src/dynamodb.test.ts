@@ -118,6 +118,13 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
       }
 
       const { userA, userB, lock, matchId } = await fixture();
+      process.env.SELFIE_BUCKET = 'frostswap-integration-selfies';
+      const grant = await call(userA, 'POST /profile/selfie', undefined, { userId: userB });
+      assert.equal(grant.status, 200);
+      assert.equal(grant.body.fields.key, 'selfies/' + userA + '.jpg');
+      const policy = JSON.parse(Buffer.from(grant.body.fields.Policy, 'base64').toString());
+      assert.ok(policy.conditions.some((condition: unknown) => Array.isArray(condition) && condition[0] === 'content-length-range' && condition[2] === 1024 * 1024));
+      assert.equal(grant.body.fields['Content-Type'], 'image/jpeg');
       const report = await call(userB, 'POST /reports', undefined, { reportedUserId: userA, matchId, reason: 'OTHER' });
       assert.equal(report.status, 201);
       assert.equal((await call(userB, 'POST /blocks', undefined, { blockedUserId: userA })).status, 200);

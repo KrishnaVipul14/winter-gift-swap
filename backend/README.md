@@ -18,9 +18,14 @@ The default Bedrock model is the APAC Nova Lite inference profile. Validate that
 | Preset | Public map pin |
 | --- | --- |
 | BIT Canteen, BIT Main Building | 25.5956683, 85.0867724. [Canteen listing and map](https://yappe.in/bihar/patna/bit-canteen/214738) |
+| Nescafé, BIT Campus | 25.5945625, 85.087078125. [Campus plus code H3VP+RRG](https://magicpin.in/Patna/Bailey-Square-Mall/Restaurant/Nescafe/store/2064a5b) |
 | Sardar-Ji-Bakhsh Coffee, Airport Road | 25.602195, 85.0914612. [Café map listing](https://www.nearfind.app/listing/sardar-ji-bakhsh-coffee-airport-road-patna-800001) |
 
 The catalog is shared by the browser and Lambda so the accepted proposal always matches a preset. The coordinates are public listing pins. Verify the exact meeting point on a phone before using it for the later GPS check-in.
+
+## Private selfies
+
+The verified account can request a two-minute S3 form for its own JPEG object, fetch a short-lived preview link, or delete its photo. The upload policy caps the JPEG at 1 MiB, and the bucket blocks public access. The browser resizes and re-encodes the selection before sending it. Selfies are excluded from cards, messages, AI prompts and matching. Verify upload, preview and deletion with two distinct Giftfold accounts on the hosted stage.
 
 ## Seed judge accounts
 

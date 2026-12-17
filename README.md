@@ -32,9 +32,11 @@ npm --prefix frontend run check
 npm --prefix frontend run build
 ```
 
-To try the swipe deck with sample wishlists and no AWS account, run `npm --prefix frontend run dev` after installing dependencies.
+To try the onboarding guide and swipe deck with sample wishlists and no AWS account, run `npm --prefix frontend run dev` after installing dependencies.
 
-See the backend and frontend guides for the SAM outputs, deployment variables, and the two-account walkthrough. The prototype uses BIT Patna. The shared catalog in `backend/src/spots.json` includes BIT Canteen and a nearby café on Airport Road. Boys Hostel 1, Boys Hostel 2, Boys Hostel 3, and Girls Hostel 1 are campus residences. The meetup picker offers communal venues where participants can meet in person. See the backend guide for the source pins.
+See the backend and frontend guides for the SAM outputs, deployment variables, and the two-account walkthrough. The prototype uses BIT Patna. The shared catalog in `backend/src/spots.json` includes BIT Canteen, Nescafé on campus, and a nearby café on Airport Road. Boys Hostel 1, Boys Hostel 2, Boys Hostel 3, and Girls Hostel 1 are campus residences. The meetup picker offers communal venues where participants can meet in person. See the backend guide for the source pins.
+
+New users can rehearse both gestures and learn how a mutual like, private DM, and confirmed meetup work. An optional private selfie uses a locked-down S3 bucket and is excluded from discovery and vibe generation.
 
 ## AWS readiness
 

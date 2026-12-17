@@ -7,6 +7,7 @@ import { campusIdentity } from './signup';
 import * as store from './store';
 import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
 import { startWorkflow, stopWorkflow } from './workflow';
+import { removeSelfie, selfiePreview, selfieUpload } from './selfie';
 import venueConfig from './spots.json';
 
 const spots = spotSchema.array().parse(venueConfig);
@@ -53,6 +54,13 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     switch (event.routeKey) {
       case 'GET /profile':
         return json(200, store.publicProfile(profile));
+      case 'GET /profile/selfie':
+        return json(200, await selfiePreview(id));
+      case 'POST /profile/selfie':
+        return json(200, await selfieUpload(id));
+      case 'DELETE /profile/selfie':
+        await removeSelfie(id);
+        return json(200, { removed: true });
       case 'PATCH /profile/budget': {
         const { budgetTier } = budgetSchema.parse(body);
         await store.setBudget(profile, budgetTier);

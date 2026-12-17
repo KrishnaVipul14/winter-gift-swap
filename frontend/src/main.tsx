@@ -10,6 +10,9 @@ import { AuthForm } from './auth';
 import { LockedMeetup } from './meetup';
 import { SafetyActions } from './safety';
 import { SwipeCard, type Direction } from './deck';
+import { GiftfoldGuide } from './guide';
+import { PrivateSelfie } from './selfie';
+import { displayMeetupTime, earliestMeetupTime, verifiedMeetupTime } from './meetup-time';
 import './style.css';
 
 const budgetLabels = { UNDER_300: 'Under ₹300', '300_700': '₹300–₹700', '700_PLUS': 'Above ₹700' };
@@ -167,6 +170,8 @@ function Chat({ actor }: { actor: string }) {
   const spots: Spot[] = venueConfig;
   const [spotIndex, setSpotIndex] = useState(0);
   const [meetupTime, setMeetupTime] = useState('');
+  const [reviewedProposal, setReviewedProposal] = useState<string>();
+  const validMeetupTime = verifiedMeetupTime(meetupTime);
   const [demoMode, setDemoMode] = useState(false);
   const navigate = useNavigate();
   const [draft, setDraft] = useState('');
@@ -218,12 +223,13 @@ function Chat({ actor }: { actor: string }) {
   async function propose(event: FormEvent) {
     event.preventDefault();
     const spot = spots?.[spotIndex];
-    if (!spot || !meetupTime || busy) return;
+    if (!spot || busy) return;
+    if (!validMeetupTime) { setError('Choose a future date and time in IST.'); return; }
     setBusy(true);
     setError('');
     try {
       const message = await api<ThreadMessage>(`/matches/${matchId}/messages`, 'POST', {
-        type: 'SWAP_PROPOSAL', proposal: { ...spot, meetupTime: new Date(meetupTime).toISOString() },
+        type: 'SWAP_PROPOSAL', proposal: { ...spot, meetupTime: validMeetupTime },
       });
       setMessages(current => current.some(item => item.id === message.id) ? current : [...current, message]);
       setMeetupTime('');
@@ -257,11 +263,20 @@ function Chat({ actor }: { actor: string }) {
       {[...messages].sort((a, b) => a.id.localeCompare(b.id)).map(message => <div className={message.senderId === actor ? 'bubble own' : 'bubble'} key={message.id}>
         <strong>{message.senderId === actor ? 'You' : 'Swap partner'}</strong>
         {'proposalPayload' in message ? <>
-          <p>{message.proposalPayload.spotName} · {new Date(message.proposalPayload.meetupTime).toLocaleString()}</p>
+          <p>{message.proposalPayload.spotName} · {displayMeetupTime(message.proposalPayload.meetupTime)}</p>
           {message.id === latestProposal?.id
             ? match?.status !== 'CHATTING' ? <p>Meetup locked</p>
-              : message.senderId !== actor && <button className="button secondary" disabled={busy}
-                onClick={() => void accept(message.proposalPayload.proposalId)}>Accept &amp; lock</button>
+              : message.senderId !== actor && (reviewedProposal === message.proposalPayload.proposalId
+                ? <div className="form-stack">
+                  <p>Confirm {message.proposalPayload.spotName} at {displayMeetupTime(message.proposalPayload.meetupTime)}.</p>
+                  <div className="actions">
+                    <button className="button primary" disabled={busy || Date.parse(message.proposalPayload.meetupTime) <= Date.now()}
+                      onClick={() => void accept(message.proposalPayload.proposalId)}>Confirm &amp; lock</button>
+                    <button className="text-button" onClick={() => setReviewedProposal(undefined)}>Back</button>
+                  </div>
+                </div>
+                : <button className="button secondary" disabled={busy}
+                  onClick={() => setReviewedProposal(message.proposalPayload.proposalId)}>Review meetup</button>)
             : <p>Superseded proposal</p>}
         </> : <p>{message.body}</p>}
       </div>)}
@@ -279,8 +294,10 @@ function Chat({ actor }: { actor: string }) {
           <label>Public venue<select value={spotIndex} onChange={event => setSpotIndex(Number(event.target.value))}>
             {spots.map((spot, index) => <option key={index} value={index}>{spot.spotName} · {spot.spotAddress}</option>)}
           </select></label>
-          <label>Meetup time<input type="datetime-local" required value={meetupTime} onChange={event => setMeetupTime(event.target.value)} /></label>
-          <button className="button secondary" disabled={busy}>Send proposal</button>
+          <label>Meetup date and time (IST)<input type="datetime-local" required min={earliestMeetupTime()} value={meetupTime}
+            onChange={event => setMeetupTime(event.target.value)} /></label>
+          {validMeetupTime && <p>Your partner will see {displayMeetupTime(validMeetupTime)}.</p>}
+          <button className="button secondary" disabled={busy || !validMeetupTime}>Send proposal</button>
         </> : spots && <p className="muted">Your campus does not have any configured public venues yet.</p>}
       </form>}
     {error && <p className="error" role="alert">{error}</p>}
@@ -292,6 +309,7 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(configured);
+  const [showPreviewGuide, setShowPreviewGuide] = useState(true);
   const navigate = useNavigate();
 
   async function load() {
@@ -321,7 +339,9 @@ function App() {
     </div></header>
     <main className="frost-page">
       {error && <p className="error" role="alert">{error}</p>}
-      {!configured ? <Deck budget="₹300–₹700" preview />
+      {!configured ? showPreviewGuide
+        ? <GiftfoldGuide onComplete={() => setShowPreviewGuide(false)} finishLabel="Try sample wishlists" />
+        : <><button className="text-button" onClick={() => setShowPreviewGuide(true)}>How it works</button><Deck budget="₹300–₹700" preview /></>
         : loading ? <p role="status">Checking your session…</p>
         : !actor ? <AuthForm onReady={async () => { await load(); navigate('/deck'); }} />
         : profile !== undefined && <>
@@ -329,14 +349,19 @@ function App() {
             <NavLink to="/deck"><Layers size={17} /> Discover</NavLink>
             <NavLink to="/matches"><HeartHandshake size={17} /> Matches</NavLink>
             <NavLink to="/onboarding"><ListChecks size={17} /> Wishlist</NavLink>
+            <NavLink to="/guide">How it works</NavLink>
+            <NavLink to="/selfie">Private selfie</NavLink>
           </nav>}
           <Routes>
-            <Route path="/onboarding" element={<Onboarding profile={profile} onSave={value => { setProfile(value); navigate('/deck'); }} />} />
-            <Route path="/deck" element={profile ? <Deck budget={budgetLabels[profile.budgetTier]} /> : <Navigate replace to="/onboarding" />} />
+            <Route path="/guide" element={<GiftfoldGuide onComplete={() => navigate(profile ? '/deck' : '/onboarding')}
+              finishLabel={profile ? 'Back to wishlists' : 'Create my wishlist'} />} />
+            <Route path="/onboarding" element={<Onboarding profile={profile} onSave={value => { setProfile(value); navigate(profile ? '/deck' : '/selfie'); }} />} />
+            <Route path="/selfie" element={profile ? <PrivateSelfie onContinue={() => navigate('/deck')} /> : <Navigate replace to="/guide" />} />
+            <Route path="/deck" element={profile ? <Deck budget={budgetLabels[profile.budgetTier]} /> : <Navigate replace to="/guide" />} />
             <Route path="/matches" element={profile ? <Matches /> : <Navigate replace to="/onboarding" />} />
             <Route path="/chat/:matchId" element={profile ? <Chat actor={actor} /> : <Navigate replace to="/onboarding" />} />
             <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
-            <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
+            <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/guide'} />} />
           </Routes>
         </>}
     </main>

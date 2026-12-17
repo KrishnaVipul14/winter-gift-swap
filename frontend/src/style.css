@@ -112,3 +112,15 @@ textarea { min-height: 80px; resize: vertical; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .button:active:not(:disabled) { transform: none; }
 }
+
+.guide-view { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1fr); align-items: start; gap: clamp(1.4rem, 6vw, 4rem); padding-top: clamp(1rem, 4vw, 3rem); }
+.guide-copy h1 { font-size: clamp(2.45rem, 5vw, 4.3rem); margin: .35rem 0 .75rem; }
+.guide-copy p { max-width: 40ch; color: var(--muted); }
+.guide-count { margin-top: .85rem; font-size: .85rem; }
+.guide-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
+.guide-example { display: grid; gap: .7rem; }
+.guide-example svg { color: var(--blue); }
+.selfie-preview { width: min(160px, 100%); aspect-ratio: 1; object-fit: cover; border-radius: 16px; }
+@media (max-width: 680px) {
+  .guide-view { grid-template-columns: minmax(0, 1fr); max-width: 440px; margin-inline: auto; }
+}

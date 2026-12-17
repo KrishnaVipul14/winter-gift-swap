@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
+import { displayMeetupTime } from './meetup-time';
 
 type RotatingQr = { payload: QrPayload; expiresInSec: number };
 const demoEnabled = import.meta.env.VITE_DEMO_MODE_ENABLED === 'true';
@@ -157,7 +158,7 @@ export function LockedMeetup({ actor }: { actor: string }) {
     <h1>Locked meetup</h1>
     {lock ? <>
       <h2>{lock.spotName}</h2>
-      <p>{lock.spotAddress} · <time dateTime={lock.meetupTime}>{new Date(lock.meetupTime).toLocaleString()}</time></p>
+      <p>{lock.spotAddress} · <time dateTime={lock.meetupTime}>{displayMeetupTime(lock.meetupTime)}</time></p>
       {lock.outcome && <p className="notice">{outcomeLabels[lock.outcome]}{repScore !== undefined && ` · Your reputation is ${repScore}`}</p>}
       {lock.status === 'CANCELLED' && <p>This meetup was cancelled.</p>}
       {active && <>
