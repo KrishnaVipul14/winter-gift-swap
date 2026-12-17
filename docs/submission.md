@@ -2,7 +2,7 @@
 
 ## Draft write-up
 
-FrostSwap helps students meet someone new through a small winter gift exchange. Students choose from photo-free wishlists within a campus and budget tier. Mutual interest opens a private chat, where both people can agree on a public meetup. The prototype uses BIT Patna.
+Giftfold helps students meet someone new through a small winter gift exchange. Students choose from photo-free wishlists within a campus and budget tier. Mutual interest opens a private chat, where both people can agree on a public meetup. The prototype uses BIT Patna.
 
 Amazon Cognito verifies campus email. API Gateway and Lambda authorize requests and enforce swap rules. DynamoDB stores wishlists, matches, messages and lock outcomes, with transactions protecting shared state. Amazon Bedrock Nova Lite suggests vibes, budgets, surprise gifts and winter icebreakers. AWS Step Functions waits for the meetup window and resolves the outcome. Amplify Hosting serves the React app.
 

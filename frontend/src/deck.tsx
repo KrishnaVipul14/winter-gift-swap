@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Cookie, Gamepad2, Gift, Heart, Lamp, Laptop, Pencil, Shirt, Sparkles, X } from 'lucide-react';
+import type { Card, Wishlist } from '../../backend/src/contracts';
+
+export type Direction = 'LEFT' | 'RIGHT';
+type Drag = { id: number; startX: number; startY: number; x: number; y: number; horizontal: boolean };
+
+const icons: Record<Wishlist[number]['category'], typeof Gift> = {
+  BOOKS: BookOpen, STATIONERY: Pencil, SNACKS: Cookie, TECH: Laptop, WINTERWEAR: Shirt,
+  BEAUTY: Sparkles, GAMES: Gamepad2, DECOR: Lamp, OTHER: Gift,
+};
+
+const transform = (x: number, y: number, tilt: number) => `translate3d(${x}px, ${y}px, 0) rotate(${tilt}deg)`;
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+export function SwipeCard({ card, budget, focusOnMount, onChoose }: {
+  card: Card; budget: string; focusOnMount: boolean; onChoose: (direction: Direction, keyboard: boolean) => Promise<void>;
+}) {
+  const element = useRef<HTMLElement>(null);
+  const like = useRef<HTMLSpanElement>(null);
+  const pass = useRef<HTMLSpanElement>(null);
+  const drag = useRef<Drag>();
+  const frame = useRef(0);
+  const motion = useRef<Animation>();
+  const painted = useRef({ x: 0, y: 0, tilt: 0 });
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (focusOnMount) element.current?.focus({ preventScroll: true });
+    return () => {
+      cancelAnimationFrame(frame.current);
+      motion.current?.cancel();
+    };
+  }, [focusOnMount]);
+
+  function paint(x: number, y: number, tilt: number) {
+    painted.current = { x, y, tilt };
+    if (element.current) element.current.style.transform = transform(x, y, tilt);
+    const strength = Math.min(1, Math.abs(x) / 95);
+    if (like.current) like.current.style.opacity = String(x > 0 ? strength : 0);
+    if (pass.current) pass.current.style.opacity = String(x < 0 ? strength : 0);
+  }
+
+  function animate(x: number, tilt: number, duration: number, exit = false) {
+    const node = element.current;
+    if (!node) return Promise.resolve();
+    motion.current?.cancel();
+    const from = painted.current;
+    const end = transform(x, exit ? -12 : 0, tilt);
+    if (motionPreference.matches) {
+      paint(0, 0, 0);
+      return Promise.resolve();
+    }
+    paint(x, exit ? -12 : 0, tilt);
+    if (exit) node.style.opacity = '0';
+    const animation = node.animate([
+      { transform: transform(from.x, from.y, from.tilt), opacity: 1 },
+      { transform: end, opacity: exit ? 0 : 1 },
+    ], { duration, easing: exit ? 'cubic-bezier(.25,.75,.25,1)' : 'cubic-bezier(.2,.8,.25,1)' });
+    motion.current = animation;
+    return animation.finished.then(() => {}, () => {});
+  }
+
+  async function choose(direction: Direction, keyboard = false) {
+    if (pending.current) return;
+    pending.current = true;
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    setBusy(true);
+    setError('');
+    const sign = direction === 'RIGHT' ? 1 : -1;
+    const finished = animate(sign * (element.current?.offsetWidth ?? 420) * 1.15, sign * 12, 230, true);
+    try {
+      await finished;
+      await onChoose(direction, keyboard);
+    } catch (cause) {
+      if (element.current) element.current.style.opacity = '1';
+      paint(0, 0, 0);
+      setError(cause instanceof Error ? cause.message : 'Try again.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function begin(event: PointerEvent<HTMLElement>) {
+    if (pending.current || !event.isPrimary || event.button !== 0) return;
+    motion.current?.cancel();
+    paint(0, 0, 0);
+    drag.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: 0, y: 0, horizontal: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function move(event: PointerEvent<HTMLElement>) {
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    gesture.x = event.clientX - gesture.startX;
+    gesture.y = event.clientY - gesture.startY;
+    if (!gesture.horizontal) {
+      if (Math.abs(gesture.x) < 8 || Math.abs(gesture.x) <= Math.abs(gesture.y)) return;
+      gesture.horizontal = true;
+    }
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      if (drag.current !== gesture) return;
+      const x = Math.max(-195, Math.min(195, gesture.x));
+      if (!motionPreference.matches) paint(x, gesture.y * .12, x * .045);
+    });
+  }
+
+  function release(event: PointerEvent<HTMLElement>, cancelled = false) {
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    drag.current = undefined;
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    const x = event.clientX - gesture.startX;
+    const y = event.clientY - gesture.startY;
+    if (!cancelled && Math.abs(x) >= 72 && Math.abs(x) > Math.abs(y)) void choose(x > 0 ? 'RIGHT' : 'LEFT');
+    else void animate(0, 0, 190);
+  }
+
+  return <>
+    <div className="deck-stack">
+      <article ref={element} className="swipe-card" tabIndex={0} aria-label="Wishlist card" aria-describedby="swipe-instructions"
+        onPointerDown={begin} onPointerMove={move} onPointerUp={release}
+        onPointerCancel={event => release(event, true)} onLostPointerCapture={event => release(event, true)}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          if (!event.repeat) void choose(event.key === 'ArrowRight' ? 'RIGHT' : 'LEFT', true);
+        }}>
+        <div className="card-meta"><span><BadgeCheck size={17} /> Campus verified</span><span>{budget}</span></div>
+        <h2>On their wishlist</h2>
+        <ul className="gift-list">{card.wishlist.map((item, index) => {
+          const Icon = icons[item.category];
+          return <li key={index}><span className="gift-icon"><Icon size={19} aria-hidden="true" /></span><strong>{item.name}</strong></li>;
+        })}</ul>
+        {card.vibeTags.length > 0 && <div className="tag-list">{card.vibeTags.map((tag, index) => <span key={index}>{tag}</span>)}</div>}
+        <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>
+        <span ref={pass} className="gesture-stamp stamp-pass" aria-hidden="true">Pass</span>
+        <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">Like</span>
+      </article>
+    </div>
+    <div className="swipe-actions">
+      <button className="button secondary" disabled={busy} onClick={() => void choose('LEFT')}><X size={18} /> Pass</button>
+      <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT')}><Heart size={18} /> Like</button>
+    </div>
+    <p id="swipe-instructions" className="gesture-hint"><ArrowLeft size={14} aria-hidden="true" /> Swipe or use the buttons <ArrowRight size={14} aria-hidden="true" /></p>
+    {error && <p role="alert" className="error">{error}</p>}
+  </>;
+}

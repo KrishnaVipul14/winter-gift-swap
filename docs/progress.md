@@ -1,4 +1,4 @@
-# FrostSwap build status
+# Giftfold build status
 
 This checklist tracks the three team specs in `awh.zip`. Local checks, deployed acceptance, and event submission are separate milestones.
 

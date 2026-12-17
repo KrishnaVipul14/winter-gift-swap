@@ -1,4 +1,4 @@
-# FrostSwap web app
+# Giftfold web app
 
 A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and Block/Report.
 
@@ -12,7 +12,7 @@ Copy the keys from `.env.example` into a local `.env.local` or the Amplify Hosti
 | `VITE_USER_POOL_ID` | `UserPoolId` |
 | `VITE_USER_POOL_CLIENT_ID` | `UserPoolClientId` |
 
-Run `npm ci` and `npm run dev` in this directory. The app displays a connection message until the three values are configured. The root Amplify build file builds this app. Configure an SPA rewrite for deep links when hosting it.
+Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, the app opens a sample swipe deck. The sample deck uses fictional wishlists and runs in the browser. The root Amplify build file builds this app. Configure an SPA rewrite for deep links when hosting it.
 
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
 
@@ -26,3 +26,9 @@ For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE
 6. After evaluation, view the outcome and your current reputation. **Block** and **Report** are available from Matches and Chat.
 
 The venue picker uses the same JSON catalog as the backend. See the [backend guide](../backend/README.md) for deployment and judge seeding.
+
+## Interaction design
+
+The wishlist is the focus of discovery. Horizontal drags update card transform and direction feedback on animation frames. Short drags settle back. A committed swipe animates the card away and advances after the server confirms the action. Buttons and arrow keys are alternatives to dragging. Reduced-motion preferences skip the card movement.
+
+References for interaction ideas: [Hinge prompts](https://help.hinge.co/hc/en-us/articles/36311352171539-How-do-I-edit-my-Prompts) and [Kim Berry’s card swipe study](https://dribbble.com/shots/6076102-Card-Swipe).

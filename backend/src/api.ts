@@ -35,7 +35,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     const body: unknown = event.body ? JSON.parse(event.body) : undefined;
     if (event.routeKey === 'PUT /profile') {
       const input = profileInput.parse(body);
-      if (input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join FrostSwap.');
+      if (input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const profile = await store.getProfile(id);
       const now = new Date().toISOString();
       const updated = {

@@ -1,13 +1,14 @@
-# FrostSwap
+# Giftfold
 
-FrostSwap is a photo-free, platonic campus winter gift exchange. Students post a wishlist, swipe within a budget tier, and meet after a mutual match and a locked public meetup plan. Presence check-ins and rotating partner QR codes feed an AWS Step Functions reputation workflow.
+Giftfold is a photo-free, platonic campus winter gift exchange. Students post a wishlist, swipe within a budget tier, and meet after a mutual match and a locked public meetup plan. Presence check-ins and rotating partner QR codes feed an AWS Step Functions reputation workflow.
+
+The three team specs in `awh.zip` use the original working name FrostSwap.
 
 ## Codebase
 
 - [Frontend](frontend/README.md) contains the active React/Vite app for Amplify Hosting.
 - [Backend](backend/README.md) contains the active SAM stack, Lambda endpoints, and judge-seeding instructions.
 - [Progress by spec block](docs/progress.md) and the [submission draft](docs/submission.md) track the handoff.
-- `apps/web`, `amplify` and `packages/core` contain the previous prototype. Its separate local demo still uses the root pnpm workspace.
 
 ```text
 React on Amplify Hosting → Cognito → API Gateway HTTP API
@@ -30,6 +31,8 @@ npm --prefix backend run build
 npm --prefix frontend run check
 npm --prefix frontend run build
 ```
+
+To try the swipe deck with sample wishlists and no AWS account, run `npm --prefix frontend run dev` after installing dependencies.
 
 See the backend and frontend guides for the SAM outputs, deployment variables, and the two-account walkthrough. The prototype uses BIT Patna. The shared catalog in `backend/src/spots.json` includes BIT Canteen and a nearby café on Airport Road. Boys Hostel 1, Boys Hostel 2, Boys Hostel 3, and Girls Hostel 1 are campus residences. The meetup picker offers communal venues where participants can meet in person. See the backend guide for the source pins.
 

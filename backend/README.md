@@ -1,4 +1,4 @@
-# FrostSwap backend
+# Giftfold backend
 
 SAM provisions `FrostSwapTable` with the campus, budget, and reputation GSI, a Cognito pool with a pre-signup trigger, and a JWT-authorized HTTP API. The health route is public. Authenticated routes use the JWT subject and derive campus from the verified email domain. Age, email, and the lock HMAC secret are omitted from responses.
 

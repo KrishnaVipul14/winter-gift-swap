@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
-import { Gift, Heart, X } from 'lucide-react';
+import { ArrowRight, Gift, HeartHandshake, Layers, ListChecks, MapPin } from 'lucide-react';
 import { categories, tiers, type Card, type ChatMessage, type LockView, type Match, type Profile, type Spot, type ThreadMessage, type Wishlist } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
 import { LockedMeetup } from './meetup';
 import { SafetyActions } from './safety';
+import { SwipeCard, type Direction } from './deck';
 import './style.css';
 
 const budgetLabels = { UNDER_300: 'Under ₹300', '300_700': '₹300–₹700', '700_PLUS': 'Above ₹700' };
@@ -72,64 +73,65 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
   </form>;
 }
 
-function Deck() {
-  const [cards, setCards] = useState<Card[]>();
+const sampleCards: Card[] = [
+  { userId: 'sample-1', repScore: 110, verifiedSwapper: true, vibeTags: ['bookish', 'cozy', 'crafty'], wishlist: [
+    { name: 'A paperback mystery', category: 'BOOKS' }, { name: 'Spiced hot chocolate', category: 'SNACKS' },
+    { name: 'A pocket sketchbook', category: 'STATIONERY' },
+  ] },
+  { userId: 'sample-2', repScore: 100, verifiedSwapper: false, vibeTags: ['playful', 'retro'], wishlist: [
+    { name: 'A small card game', category: 'GAMES' }, { name: 'Patterned winter socks', category: 'WINTERWEAR' },
+    { name: 'A desk plant pot', category: 'DECOR' },
+  ] },
+  { userId: 'sample-3', repScore: 100, verifiedSwapper: false, vibeTags: ['creative', 'slow mornings'], wishlist: [
+    { name: 'A set of brush pens', category: 'STATIONERY' }, { name: 'Loose-leaf masala chai', category: 'SNACKS' },
+    { name: 'A poetry collection', category: 'BOOKS' },
+  ] },
+];
+
+function Deck({ budget, preview = false }: { budget: string; preview?: boolean }) {
+  const [cards, setCards] = useState<Card[] | undefined>(preview ? sampleCards : undefined);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const origin = useRef<{ x: number; y: number }>();
+  const focusNextCard = useRef(false);
   const navigate = useNavigate();
+
   useEffect(() => {
+    if (preview) return;
     const request = new AbortController();
     void api<Card[]>('/deck', 'GET', undefined, request.signal).then(setCards).catch(cause => {
       if (!request.signal.aborted) setError(readError(cause));
     });
     return () => request.abort();
-  }, []);
+  }, [preview]);
   const card = cards?.[0];
 
-  async function swipe(direction: 'LEFT' | 'RIGHT') {
-    if (!card || busy) return;
-    setBusy(true);
-    setError('');
-    try {
+  async function swipe(direction: Direction, keyboard: boolean) {
+    if (!card) return;
+    if (!preview) {
       const result = await api<{ matched: boolean; matchId?: string }>('/swipes', 'POST', { targetId: card.userId, direction });
-      if (result.matched && result.matchId) navigate('/chat/' + result.matchId);
-      else {
-        setCards(current => current?.slice(1));
-        setNotice(direction === 'RIGHT' ? 'Like sent.' : 'Wishlist passed.');
-      }
-    } catch (cause) { setError(readError(cause)); }
-    finally { setBusy(false); }
+      if (result.matched && result.matchId) { navigate('/chat/' + result.matchId); return; }
+    }
+    focusNextCard.current = keyboard;
+    setCards(current => current?.slice(1));
+    setNotice(direction === 'RIGHT' ? (preview ? 'Sample wishlist liked.' : 'Like sent.') : 'Wishlist passed.');
   }
 
-  return <section className="frost-form">
-    <h1>BIT Patna wishlists</h1>
-    {card ? <>
-      <article className="swipe-card" key={card.userId} onPointerDown={event => {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        origin.current = { x: event.clientX, y: event.clientY };
-      }} onPointerCancel={() => { origin.current = undefined; }} onPointerUp={event => {
-        if (!origin.current) return;
-        const x = event.clientX - origin.current.x;
-        const y = event.clientY - origin.current.y;
-        origin.current = undefined;
-        if (Math.abs(x) >= 60 && Math.abs(x) > Math.abs(y)) void swipe(x > 0 ? 'RIGHT' : 'LEFT');
-      }}>
-        <div className="card-top"><span>Campus verified</span><span>{card.repScore} reputation</span></div>
-        {card.verifiedSwapper && <p className="confirmed">Verified Swapper</p>}
-        <div className="card-wishlist"><h2>Wishlist</h2><ul>
-          {card.wishlist.map((gift, index) => <li key={index}>{gift.name}</li>)}
-        </ul></div>
-        <div className="tag-list">{card.vibeTags.map((tag, index) => <span key={index}>{tag}</span>)}</div>
-      </article>
-      <div className="swipe-actions">
-        <button className="button secondary" disabled={busy} onClick={() => void swipe('LEFT')}><X size={18} /> Pass</button>
-        <button className="button primary" disabled={busy} onClick={() => void swipe('RIGHT')}><Heart size={18} /> Like</button>
-      </div>
-    </> : <p>{cards ? 'You’ve seen the available wishlists in your budget tier.' : error ? '' : 'Loading wishlists…'}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert" className="error">{error}</p>}
+  return <section className="deck-view">
+    <div className="deck-intro">
+      <span className="campus-mark"><MapPin size={15} /> BIT Patna</span>
+      <h1>Find a wishlist you’d love to shop for.</h1>
+      <p>{preview ? 'Try the swipe deck with sample wishlists.' : 'Discover gift ideas from students in your budget tier.'}</p>
+    </div>
+    <div className="deck-interactions">
+      {card ? <SwipeCard key={card.userId} card={card} budget={budget} focusOnMount={focusNextCard.current} onChoose={swipe} />
+        : <div className="content-card deck-empty">
+          {cards ? <><Gift size={30} /><h2>You’re caught up</h2><p>You’ve seen the available wishlists.</p>
+            {preview && <button className="button primary" onClick={() => { setCards(sampleCards); setNotice(''); }}>Restart preview <ArrowRight size={16} /></button>}
+          </> : !error && <p role="status">Loading wishlists…</p>}
+        </div>}
+      <p className="sr-only" role="status">{notice}</p>
+      {error && <p role="alert" className="error">{error}</p>}
+    </div>
   </section>;
 }
 
@@ -311,7 +313,7 @@ function App() {
   useEffect(() => { if (configured) void load(); }, []);
   return <>
     <header className="topbar"><div className="topbar-inner">
-      <div className="brand"><span><Gift size={18} /></span> FrostSwap</div>
+      <div className="brand"><span><Gift size={18} /></span> Giftfold</div>
       {actor && <button className="text-button logout" onClick={async () => {
         try { await signOut(); setActor(undefined); setProfile(undefined); navigate('/login'); }
         catch (cause) { setError(readError(cause)); }
@@ -319,14 +321,18 @@ function App() {
     </div></header>
     <main className="frost-page">
       {error && <p className="error" role="alert">{error}</p>}
-      {!configured ? <section className="content-card frost-form"><h1>BIT Patna winter gift exchange</h1><p>Connect the FrostSwap API and Cognito user pool to enable sign-in.</p></section>
+      {!configured ? <Deck budget="₹300–₹700" preview />
         : loading ? <p role="status">Checking your session…</p>
         : !actor ? <AuthForm onReady={async () => { await load(); navigate('/deck'); }} />
         : profile !== undefined && <>
-          {profile && <nav className="actions frost-nav" aria-label="FrostSwap"><Link to="/deck">Deck</Link><Link to="/matches">Matches</Link><Link to="/onboarding">Wishlist</Link></nav>}
+          {profile && <nav className="frost-nav" aria-label="Giftfold">
+            <NavLink to="/deck"><Layers size={17} /> Discover</NavLink>
+            <NavLink to="/matches"><HeartHandshake size={17} /> Matches</NavLink>
+            <NavLink to="/onboarding"><ListChecks size={17} /> Wishlist</NavLink>
+          </nav>}
           <Routes>
             <Route path="/onboarding" element={<Onboarding profile={profile} onSave={value => { setProfile(value); navigate('/deck'); }} />} />
-            <Route path="/deck" element={profile ? <Deck /> : <Navigate replace to="/onboarding" />} />
+            <Route path="/deck" element={profile ? <Deck budget={budgetLabels[profile.budgetTier]} /> : <Navigate replace to="/onboarding" />} />
             <Route path="/matches" element={profile ? <Matches /> : <Navigate replace to="/onboarding" />} />
             <Route path="/chat/:matchId" element={profile ? <Chat actor={actor} /> : <Navigate replace to="/onboarding" />} />
             <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
