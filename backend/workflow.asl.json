@@ -1,0 +1,174 @@
+{
+  "StartAt": "WaitUntilEvaluate",
+  "States": {
+    "WaitUntilEvaluate": {
+      "Type": "Wait",
+      "TimestampPath": "$.evaluateAt",
+      "Next": "EvaluateLock"
+    },
+    "EvaluateLock": {
+      "Type": "Task",
+      "Resource": "${TrustTaskArn}",
+      "Parameters": {
+        "action": "evaluate",
+        "lockId.$": "$.lockId",
+        "matchId.$": "$.matchId"
+      },
+      "ResultPath": "$.evaluation",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "ChooseOutcome"
+    },
+    "ChooseOutcome": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.evaluation.outcome",
+          "StringEquals": "VERIFIED_SWAP",
+          "Next": "ApplyVerifiedSwap"
+        },
+        {
+          "Variable": "$.evaluation.outcome",
+          "StringEquals": "ONE_SIDED_GHOST",
+          "Next": "ApplyOneSidedGhost"
+        },
+        {
+          "Variable": "$.evaluation.outcome",
+          "StringEquals": "MUTUAL_FLAKE",
+          "Next": "ApplyMutualFlake"
+        },
+        {
+          "Variable": "$.evaluation.outcome",
+          "StringEquals": "BOTH_PRESENT_NO_QR",
+          "Next": "ApplyNoChange"
+        },
+        {
+          "Variable": "$.evaluation.outcome",
+          "StringEquals": "CANCELLED",
+          "Next": "Done"
+        }
+      ],
+      "Default": "InvalidOutcome"
+    },
+    "ApplyVerifiedSwap": {
+      "Type": "Task",
+      "Resource": "${TrustTaskArn}",
+      "Parameters": {
+        "action": "apply",
+        "lockId.$": "$.lockId",
+        "matchId.$": "$.matchId"
+      },
+      "ResultPath": "$.applied",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "FinalizeLock"
+    },
+    "ApplyOneSidedGhost": {
+      "Type": "Task",
+      "Resource": "${TrustTaskArn}",
+      "Parameters": {
+        "action": "apply",
+        "lockId.$": "$.lockId",
+        "matchId.$": "$.matchId"
+      },
+      "ResultPath": "$.applied",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "FinalizeLock"
+    },
+    "ApplyMutualFlake": {
+      "Type": "Task",
+      "Resource": "${TrustTaskArn}",
+      "Parameters": {
+        "action": "apply",
+        "lockId.$": "$.lockId",
+        "matchId.$": "$.matchId"
+      },
+      "ResultPath": "$.applied",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "FinalizeLock"
+    },
+    "ApplyNoChange": {
+      "Type": "Task",
+      "Resource": "${TrustTaskArn}",
+      "Parameters": {
+        "action": "apply",
+        "lockId.$": "$.lockId",
+        "matchId.$": "$.matchId"
+      },
+      "ResultPath": "$.applied",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "FinalizeLock"
+    },
+    "FinalizeLock": {
+      "Type": "Task",
+      "Resource": "${TrustTaskArn}",
+      "Parameters": {
+        "action": "finalize",
+        "lockId.$": "$.lockId",
+        "matchId.$": "$.matchId"
+      },
+      "ResultPath": "$.final",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Done"
+    },
+    "Done": {
+      "Type": "Succeed"
+    },
+    "InvalidOutcome": {
+      "Type": "Fail",
+      "Error": "UnexpectedOutcome"
+    }
+  }
+}

@@ -2,15 +2,17 @@ import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { ZodError } from 'zod';
 import { icebreaker, tagWishlist } from './ai';
-import { budgetSchema, lockInput, messageInput, profileInput, proposalInput, spotSchema, swipeInput, userId } from './validation';
+import { blockInput, budgetSchema, lockInput, messageInput, presenceInput, profileInput, proposalInput, reportInput, spotSchema, swipeInput, userId, verifyQrInput } from './validation';
 import { campusIdentity } from './signup';
 import * as store from './store';
+import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
+import { startWorkflow, stopWorkflow } from './workflow';
 import venueConfig from './spots.json';
 
 const spots = spotSchema.array().parse(venueConfig);
 
 function json(statusCode: number, body: unknown) {
-  return { statusCode, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  return { statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(body) };
 }
 
 function failure(statusCode: number, code: string, message: string) {
@@ -85,18 +87,68 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       }
       case 'POST /matches/{id}/lock': {
         const match = await store.getMatch(event.pathParameters?.id ?? '');
-        if (!match || (match.userA !== id && match.userB !== id)) return failure(403, 'FORBIDDEN', 'This match is available to its participants.');
+        if (!match || match.status === 'BLOCKED' || (match.userA !== id && match.userB !== id)) return failure(403, 'FORBIDDEN', 'This match is available to its participants.');
         const request = lockInput.parse(body);
         if (request.demoMode && process.env.DEMO_MODE_ENABLED !== 'true') return failure(400, 'DEMO_DISABLED', 'Demo mode is disabled.');
         const lock = await store.acceptProposal(match, id, request.proposalId, Boolean(request.demoMode));
+        if (lock) await startWorkflow(lock.lockId);
         return lock ? json(200, lock) : failure(409, 'PROPOSAL_UNAVAILABLE', 'Only the recipient can accept an active, future proposal.');
+      }
+      case 'POST /locks/{id}/checkin':
+      case 'GET /locks/{id}/qr':
+      case 'POST /locks/{id}/verify-qr': {
+        const lock = await store.getLock(event.pathParameters?.id ?? '');
+        if (!lock || (lock.userA !== id && lock.userB !== id)) return failure(403, 'FORBIDDEN', 'This lock is available to its participants.');
+        if (lock.status !== 'LOCKED') return failure(409, 'LOCK_INACTIVE', 'This meetup is no longer active.');
+        if (event.routeKey === 'GET /locks/{id}/qr') {
+          return json(200, makeQr(lock.hmacSecret, lock.lockId, id));
+        }
+        if (!checkInOpen(lock)) return failure(409, 'CHECKIN_CLOSED', 'Check-in opens 15 minutes before the meetup.');
+        if (event.routeKey === 'POST /locks/{id}/checkin') {
+          const { lat, lng, demoBypassLocation } = presenceInput.parse(body);
+          if (demoBypassLocation && (!lock.demoMode || process.env.ALLOW_DEMO_BYPASS !== 'true')) {
+            return failure(400, 'DEMO_DISABLED', 'Demo location bypass is disabled.');
+          }
+          const distance = demoBypassLocation ? 0 : distanceMeters(lat, lng, lock);
+          if (distance > lock.checkInRadiusMeters) {
+            return json(403, { error: { code: 'OUT_OF_RANGE', message: 'Move closer to the agreed venue.' },
+              distanceMeters: Math.round(distance), spotName: lock.spotName });
+          }
+          return json(200, store.lockView(await store.recordCheckIn(lock, id)));
+        }
+        const { presenterId, token } = verifyQrInput.parse(body);
+        const peer = lock.userA === id ? lock.userB : lock.userA;
+        if (presenterId !== peer || !verifyQr(lock.hmacSecret, lock.lockId, presenterId, token)) {
+          return failure(403, 'INVALID_QR', 'Scan your partner’s current QR code for this meetup.');
+        }
+        return json(200, store.lockView(await store.recordScan(lock, id)));
+      }
+      case 'POST /blocks': {
+        const { blockedUserId } = blockInput.parse(body);
+        const target = await store.getProfile(blockedUserId);
+        if (blockedUserId === id || target?.campus !== profile.campus) return failure(403, 'FORBIDDEN', 'This campus participant is unavailable.');
+        const match = await store.getMatch([id, blockedUserId].sort().join('_'));
+        const lock = match?.activeLockId ? await store.getLock(match.activeLockId) : undefined;
+        await store.blockUser(id, blockedUserId, match, lock);
+        if (lock?.status === 'LOCKED' || lock?.status === 'CANCELLED') await stopWorkflow(lock.executionArn);
+        return json(200, { blocked: true });
+      }
+      case 'POST /reports': {
+        const report = reportInput.parse(body);
+        const target = await store.getProfile(report.reportedUserId);
+        if (report.reportedUserId === id || target?.campus !== profile.campus) return failure(403, 'FORBIDDEN', 'This campus participant is unavailable.');
+        if (report.matchId && report.matchId !== [id, report.reportedUserId].sort().join('_')) {
+          return failure(403, 'FORBIDDEN', 'This match is unavailable.');
+        }
+        if (report.matchId && !await store.getMatch(report.matchId)) return failure(403, 'FORBIDDEN', 'This match is unavailable.');
+        return json(201, { reportId: await store.reportUser(id, report) });
       }
       case 'GET /matches':
         return json(200, await store.matches(id));
       case 'GET /matches/{id}/messages':
       case 'POST /matches/{id}/messages': {
         const match = await store.getMatch(event.pathParameters?.id ?? '');
-        if (!match || (match.userA !== id && match.userB !== id)) {
+        if (!match || match.status === 'BLOCKED' || (match.userA !== id && match.userB !== id)) {
           return failure(403, 'FORBIDDEN', 'This chat is available to its participants.');
         }
         if (event.routeKey.startsWith('GET')) {

@@ -2,7 +2,7 @@
 
 SAM provisions `FrostSwapTable` with the campus, budget, and reputation GSI, a Cognito pool with a pre-signup trigger, and a JWT-authorized HTTP API. The health route is public. Authenticated routes use the JWT subject and derive campus from the verified email domain. Age, email, and the lock HMAC secret are omitted from responses.
 
-Profile tagging and chat icebreakers use Bedrock Nova Lite. A failed tagging response returns the middle budget tier with empty tags and ideas. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counter-proposal supersedes the previous proposal. The recipient can accept a future proposal once, and the lock stores the agreed venue and time.
+Profile tagging and chat icebreakers use Bedrock Nova Lite. A failed tagging response returns the middle budget tier with empty tags and ideas. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counter-proposal supersedes the previous proposal. The recipient can accept a future proposal once. The lock stores the agreed venue and time and starts a Standard Step Functions execution using a deterministic name.
 
 ## Prepare a deployment
 
@@ -26,6 +26,21 @@ The catalog is shared by the browser and Lambda so the accepted proposal always 
 
 Use a dedicated demo pool/stack configuration. Set the approved demo domain in the SAM `DemoEmailWhitelist` parameter. Before executing the script, provide `FROSTSWAP_SEED_DEMO=true`, `DEMO_USER_POOL_ID`, `DEMO_EMAIL_DOMAIN`, and `DEMO_ACCOUNT_PASSWORD` through your local environment. Run `npm run seed` with the team AWS profile. The script reuses existing accounts and profiles, seeds two participants per tier, and creates two pre-made matches. Share the approved demo access separately once it has been verified. The first-tier pair can demonstrate the mutual swipe from scratch.
 
+## Trust workflow and local integration testing
+
+The state machine waits until evaluation, branches by outcome, and finalizes. The apply task re-reads the lock and atomically writes the outcome, participant reputation, match status, and inbox pointers. A retry cannot apply a reputation change twice. Check-in stores presence and timestamp. QR verifies the other participant’s HMAC against the current or previous 60-second bucket. Private reports are stored for review. Blocking hides the match and cancels an active lock without a score change.
+
+With DynamoDB Local running on port 8187, run the complete backend suite:
+
+```sh
+DYNAMODB_ENDPOINT=http://127.0.0.1:8187 AWS_REGION=ap-south-1 \
+  AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local npm test
+```
+
+The added integration test uses a temporary table and tests privacy, recipient-only locking, retry behavior, all four reputation outcomes, and blocking. Without a local endpoint, the pure tests still run.
+
+Set SAM parameters `DemoModeEnabled` and `AllowDemoBypass` only for the judge stage. The frontend must enable the corresponding demo controls at build time. `RequireBothQrDirections` toggles the one-scan default.
+
 ## Deployment verification
 
-From two separate browser sessions, verify Cognito email confirmation, fallback on Bedrock failure, discovery, reciprocal swipes, private chat, counter-proposal, and recipient-only lock. Confirm signed-out HTTP requests receive 401 on protected routes. Step Functions execution, GPS presence, QR verification, and reputation resolution are the next blocks after the compulsory deployed flow.
+From two separate browser sessions, verify Cognito email confirmation, fallback on Bedrock failure, discovery, reciprocal swipes, private chat, counter-proposal, and recipient-only lock. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.

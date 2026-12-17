@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { categories, tiers } from './contracts';
+import { categories, reportReasons, tiers } from './contracts';
 
 export const budgetSchema = z.object({ budgetTier: z.enum(tiers) }).strict();
 const wishlistItem = z.object({ name: z.string().trim().min(1).max(60), category: z.enum(categories) }).strict();
@@ -28,3 +28,15 @@ export const proposalInput = z.object({
   proposal: spotSchema.extend({ meetupTime: z.iso.datetime({ offset: true }) }).strict(),
 }).strict();
 export const lockInput = z.object({ proposalId: z.string().uuid(), demoMode: z.boolean().optional() }).strict();
+
+export const presenceInput = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  demoBypassLocation: z.boolean().optional(),
+}).strict();
+export const verifyQrInput = z.object({ presenterId: userId, token: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export const blockInput = z.object({ blockedUserId: userId }).strict();
+export const reportInput = z.object({
+  reportedUserId: userId, matchId: z.string().optional(), reason: z.enum(reportReasons),
+  details: z.string().trim().max(500).optional(),
+}).strict();

@@ -19,6 +19,10 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, signa
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await result.json();
-  if (!result.ok) throw new ApiError(result.status, payload.error?.message ?? 'The swap service is unavailable.');
+  if (!result.ok) {
+    const detail = payload.error?.code === 'OUT_OF_RANGE' && typeof payload.distanceMeters === 'number'
+      ? ` You’re about ${payload.distanceMeters} m from ${payload.spotName}.` : '';
+    throw new ApiError(result.status, (payload.error?.message ?? 'The swap service is unavailable.') + detail);
+  }
   return payload as T;
 }

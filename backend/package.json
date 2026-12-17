@@ -5,13 +5,14 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts",
-    "build": "esbuild src/api.ts src/signup.ts --bundle --platform=node --target=node24 --outdir=dist",
+    "build": "esbuild src/api.ts src/signup.ts src/workflow.ts --bundle --platform=node --target=node24 --outdir=dist",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.950.0",
     "@aws-sdk/client-cognito-identity-provider": "^3.1192.0",
     "@aws-sdk/client-dynamodb": "^3.950.0",
+    "@aws-sdk/client-sfn": "^3.1192.0",
     "@aws-sdk/lib-dynamodb": "^3.950.0",
     "zod": "^4.0.0"
   },

@@ -7,6 +7,8 @@ import { categories, tiers, type Card, type ChatMessage, type LockView, type Mat
 import venueConfig from '../../backend/src/spots.json';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
+import { LockedMeetup } from './meetup';
+import { SafetyActions } from './safety';
 import './style.css';
 
 const budgetLabels = { UNDER_300: 'Under ₹300', '300_700': '₹300–₹700', '700_PLUS': 'Above ₹700' };
@@ -143,9 +145,14 @@ function Matches() {
   }, []);
   return <section className="content-card frost-form">
     <h1>Matches</h1>
-    {matches?.map(match => <p key={match.matchId}>
-      <Link to={'/chat/' + match.matchId}>Open chat · {match.peer.wishlist.map(item => item.name).join(', ')}</Link>
-    </p>)}
+    {matches?.map(match => <section key={match.matchId} className="frost-proposal">
+      <p><Link to={'/chat/' + match.matchId}>Open chat · {match.peer.wishlist.map(item => item.name).join(', ')}</Link></p>
+      <p>{match.status === 'CHATTING' ? 'Matched' : match.status === 'LOCKED' ? 'Meetup locked'
+        : match.status === 'COMPLETED' ? 'Completed' : 'Meetup missed'}</p>
+      {match.activeLockId && <p><Link to={'/lock/' + match.activeLockId}>View meetup</Link></p>}
+      <SafetyActions peer={match.peer.userId} matchId={match.matchId}
+        onBlock={() => setMatches(current => current?.filter(entry => entry.matchId !== match.matchId))} />
+    </section>)}
     {!matches?.length && !error && <p>{matches ? 'A mutual like opens a private chat.' : 'Loading matches…'}</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
@@ -158,6 +165,7 @@ function Chat({ actor }: { actor: string }) {
   const spots: Spot[] = venueConfig;
   const [spotIndex, setSpotIndex] = useState(0);
   const [meetupTime, setMeetupTime] = useState('');
+  const [demoMode, setDemoMode] = useState(false);
   const navigate = useNavigate();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -225,7 +233,7 @@ function Chat({ actor }: { actor: string }) {
     setBusy(true);
     setError('');
     try {
-      const lock = await api<LockView>(`/matches/${matchId}/lock`, 'POST', { proposalId });
+      const lock = await api<LockView>(`/matches/${matchId}/lock`, 'POST', { proposalId, ...(demoMode && { demoMode: true }) });
       navigate('/lock/' + lock.lockId);
     } catch (cause) { setError(readError(cause)); }
     finally { setBusy(false); }
@@ -237,6 +245,10 @@ function Chat({ actor }: { actor: string }) {
   return <section className="content-card frost-form">
     <Link to="/matches">All matches</Link>
     <h1>Private chat</h1>
+    {match && <SafetyActions peer={match.peer.userId} matchId={match.matchId} onBlock={() => navigate('/matches')} />}
+    {match?.status === 'CHATTING' && import.meta.env.VITE_DEMO_MODE_ENABLED === 'true' && <label className="adult-check">
+      <input type="checkbox" checked={demoMode} onChange={event => setDemoMode(event.target.checked)} /> Demo mode for the next lock
+    </label>}
     {match && <><p className="notice">{match.icebreaker}</p>
       <details><summary>Partner’s wishlist</summary><ul>{match.peer.wishlist.map((item, index) => <li key={index}>{item.name}</li>)}</ul></details></>}
     <div className="chat-log" role="log" aria-label="Messages">
@@ -245,7 +257,7 @@ function Chat({ actor }: { actor: string }) {
         {'proposalPayload' in message ? <>
           <p>{message.proposalPayload.spotName} · {new Date(message.proposalPayload.meetupTime).toLocaleString()}</p>
           {message.id === latestProposal?.id
-            ? match?.status === 'LOCKED' ? <p>Meetup locked</p>
+            ? match?.status !== 'CHATTING' ? <p>Meetup locked</p>
               : message.senderId !== actor && <button className="button secondary" disabled={busy}
                 onClick={() => void accept(message.proposalPayload.proposalId)}>Accept &amp; lock</button>
             : <p>Superseded proposal</p>}
@@ -258,7 +270,7 @@ function Chat({ actor }: { actor: string }) {
     </form>
     {match?.activeLockId
       ? <p><Link to={'/lock/' + match.activeLockId}>View locked meetup</Link></p>
-      : match && <form className="form-stack frost-proposal" onSubmit={propose}>
+      : match?.status === 'CHATTING' && <form className="form-stack frost-proposal" onSubmit={propose}>
         <h2>{latestProposal ? 'Counter-propose a meetup' : 'Propose a meetup'}</h2>
         <p>Meet safely. Pick a well-lit public spot like a cafe, bookstore, mall, or campus canteen. Your personal GPS is never stored.</p>
         {spots?.length ? <>
@@ -269,27 +281,6 @@ function Chat({ actor }: { actor: string }) {
           <button className="button secondary" disabled={busy}>Send proposal</button>
         </> : spots && <p className="muted">Your campus does not have any configured public venues yet.</p>}
       </form>}
-    {error && <p className="error" role="alert">{error}</p>}
-  </section>;
-}
-
-function LockedMeetup() {
-  const { lockId } = useParams();
-  const [lock, setLock] = useState<LockView>();
-  const [error, setError] = useState('');
-  useEffect(() => {
-    const request = new AbortController();
-    void api<LockView>('/locks/' + lockId, 'GET', undefined, request.signal).then(setLock).catch(cause => {
-      if (!request.signal.aborted) setError(readError(cause));
-    });
-    return () => request.abort();
-  }, [lockId]);
-  return <section className="content-card frost-form">
-    <Link to="/matches">All matches</Link>
-    <h1>Locked meetup</h1>
-    {lock ? <><h2>{lock.spotName}</h2><p>{lock.spotAddress}</p>
-      <p><time dateTime={lock.meetupTime}>{new Date(lock.meetupTime).toLocaleString()}</time></p></>
-      : !error && <p role="status">Loading meetup…</p>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }
@@ -338,11 +329,12 @@ function App() {
             <Route path="/deck" element={profile ? <Deck /> : <Navigate replace to="/onboarding" />} />
             <Route path="/matches" element={profile ? <Matches /> : <Navigate replace to="/onboarding" />} />
             <Route path="/chat/:matchId" element={profile ? <Chat actor={actor} /> : <Navigate replace to="/onboarding" />} />
-            <Route path="/lock/:lockId" element={profile ? <LockedMeetup /> : <Navigate replace to="/onboarding" />} />
+            <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
             <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
           </Routes>
         </>}
     </main>
+    <footer className="frost-page"><p className="muted">18+ campus exchange. Meet in public. Device location is checked only when you tap I’m Here and is never stored.</p></footer>
   </>;
 }
 

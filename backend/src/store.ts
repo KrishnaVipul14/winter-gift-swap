@@ -1,9 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
-import type { BudgetTier, Card, ChatMessage, LockView, Match, Profile, ProposalMessage, ThreadMessage } from './contracts';
+import type { BudgetTier, Card, ChatMessage, LockView, Match, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
-const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+import { evaluate, evaluationTime, reputationEffect, trustSettings } from './trust';
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({ endpoint: process.env.DYNAMODB_ENDPOINT }));
 const table = () => process.env.TABLE_NAME ?? 'FrostSwapTable';
 const user = (id: string) => 'USER#' + id;
 const matchKey = (id: string) => 'MATCH#' + id;
@@ -110,23 +112,35 @@ export async function getMatch(id: string): Promise<Match | undefined> {
 }
 export async function createMatch(match: Match, profiles: StoredProfile[]) {
   const { matchId, userA, userB, status, createdAt } = match;
-  try {
-    await db.send(new TransactWriteCommand({ TransactItems: [
-      ...profiles.map(profile => ({ ConditionCheck: { TableName: table(), Key: profileKey(profile.userId),
-        ConditionExpression: 'campus = :campus AND budgetTier = :tier',
-        ExpressionAttributeValues: { ':campus': profile.campus, ':tier': profile.budgetTier } } })),
-      { Put: { TableName: table(), Item: { PK: matchKey(matchId), SK: 'META', ...match }, ConditionExpression: 'attribute_not_exists(PK)' } },
-      ...[[userA, userB], [userB, userA]].map(([id, otherUserId]) => ({ Put: {
-        TableName: table(), Item: { PK: user(id), SK: matchKey(matchId), matchId, otherUserId, status, createdAt },
-      } })),
-    ] }));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.name === 'TransactionCanceledException') {
-      if (await getMatch(matchId)) return false;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await db.send(new TransactWriteCommand({ TransactItems: [
+        ...profiles.map(profile => ({ Update: { TableName: table(), Key: profileKey(profile.userId),
+          ConditionExpression: 'campus = :campus AND budgetTier = :tier',
+          UpdateExpression: 'SET priorityBoost = :clear, updatedAt = :now',
+          ExpressionAttributeValues: { ':campus': profile.campus, ':tier': profile.budgetTier, ':clear': false, ':now': createdAt } } })),
+        ...[[userA, userB], [userB, userA]].map(([actor, peer]) => ({ ConditionCheck: {
+          TableName: table(), Key: { PK: user(actor), SK: 'BLOCK#' + peer }, ConditionExpression: 'attribute_not_exists(PK)',
+        } })),
+        { Put: { TableName: table(), Item: { PK: matchKey(matchId), SK: 'META', ...match }, ConditionExpression: 'attribute_not_exists(PK)' } },
+        ...[[userA, userB], [userB, userA]].map(([id, otherUserId]) => ({ Put: {
+          TableName: table(), Item: { PK: user(id), SK: matchKey(matchId), matchId, otherUserId, status, createdAt },
+        } })),
+      ] }));
+      return true;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TransactionCanceledException') {
+        if (await getMatch(matchId)) return false;
+        if ('CancellationReasons' in error && Array.isArray(error.CancellationReasons) &&
+            error.CancellationReasons.some(reason => reason?.Code === 'TransactionConflict') && attempt < 4) {
+          await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
+          continue;
+        }
+      }
+      throw error;
     }
-    throw error;
   }
+  throw new Error('Concurrent match updates prevented creation.');
 }
 export async function setIcebreaker(id: string, text: string) {
   await db.send(new UpdateCommand({ TableName: table(), Key: { PK: matchKey(id), SK: 'META' },
@@ -137,7 +151,7 @@ export async function matches(id: string) {
   const rows = await Promise.all(pointers.map(async pointer => {
     if (typeof pointer.matchId !== 'string' || typeof pointer.otherUserId !== 'string') return null;
     const [match, peer] = await Promise.all([getMatch(pointer.matchId), getProfile(pointer.otherUserId)]);
-    if (!match || !peer) return null;
+    if (!match || match.status === 'BLOCKED' || !peer) return null;
     const { matchId, userA, userB, status, createdAt, icebreaker, activeLockId } = match;
     return { matchId, userA, userB, status, createdAt, icebreaker, activeLockId, peer: card(peer) };
   }));
@@ -155,8 +169,13 @@ export async function messages(id: string, after?: string) {
     : { id, senderId, body, createdAt }) as ThreadMessage[];
 }
 export async function addMessage(id: string, message: ChatMessage) {
-  await db.send(new PutCommand({ TableName: table(), Item: { PK: matchKey(id), SK: 'MSG#' + message.id,
-    type: 'TEXT', ...message } }));
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { ConditionCheck: { TableName: table(), Key: { PK: matchKey(id), SK: 'META' },
+      ConditionExpression: 'attribute_exists(PK) AND #status <> :blocked',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED' },
+    } },
+    { Put: { TableName: table(), Item: { PK: matchKey(id), SK: 'MSG#' + message.id, type: 'TEXT', ...message } } },
+  ] }));
 }
 
 export function isConditional(error: unknown) {
@@ -180,7 +199,7 @@ export async function saveProposal(match: Match, message: ProposalMessage) {
   ] }));
 }
 
-type LockRecord = LockView & {
+export type LockRecord = LockView & {
   matchId: string;
   userA: string;
   userB: string;
@@ -189,16 +208,22 @@ type LockRecord = LockView & {
   evaluateAt: string;
   demoMode: boolean;
   checkInRadiusMeters: number;
-  qrVerified: boolean;
+  userAScannedB?: boolean;
+  userBScannedA?: boolean;
+  executionArn?: string;
+  userACheckedInAt?: string;
+  userBCheckedInAt?: string;
 };
 
-async function getLock(id: string) {
+export async function getLock(id: string) {
   return await get('LOCK#' + id, 'META') as LockRecord | undefined;
 }
 
 export function lockView(lock: LockRecord): LockView {
-  const { lockId, status, spotName, spotAddress, spotLat, spotLng, meetupTime, userACheckedIn, userBCheckedIn } = lock;
-  return { lockId, status, spotName, spotAddress, spotLat, spotLng, meetupTime, userACheckedIn, userBCheckedIn };
+  const { lockId, status, spotName, spotAddress, spotLat, spotLng, meetupTime, userACheckedIn, userBCheckedIn,
+    userA, userB, outcome, evaluateAt, demoMode, qrVerified } = lock;
+  return { lockId, status, spotName, spotAddress, spotLat, spotLng, meetupTime, userACheckedIn, userBCheckedIn,
+    userA, userB, outcome, evaluateAt, demoMode, qrVerified };
 }
 
 export async function lockForParticipant(id: string, actor: string) {
@@ -221,10 +246,10 @@ export async function acceptProposal(match: Match, actor: string, proposalId: st
   if (status !== 'PROPOSED' || Date.parse(meetupTime) <= Date.now()) return undefined;
   const lockId = randomUUID();
   const { userA, userB, matchId } = match;
-  const evaluateAt = new Date(demoMode ? Date.now() + 15_000 : Date.parse(meetupTime) + 30 * 60_000).toISOString();
+  const evaluateAt = evaluationTime(meetupTime, demoMode);
   const lock: LockRecord = {
     lockId, matchId, userA, userB, proposalId, spotName, spotAddress, spotLat, spotLng, meetupTime, evaluateAt, demoMode,
-    status: 'LOCKED', userACheckedIn: false, userBCheckedIn: false, qrVerified: false, checkInRadiusMeters: 150,
+    status: 'LOCKED', userACheckedIn: false, userBCheckedIn: false, qrVerified: false, checkInRadiusMeters: trustSettings.radiusMeters,
     hmacSecret: randomBytes(32).toString('hex'),
   };
   try {
@@ -255,4 +280,138 @@ export async function acceptProposal(match: Match, actor: string, proposalId: st
     }
     return undefined;
   }
+}
+
+export async function saveExecution(lock: LockRecord, executionArn: string) {
+  await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
+    UpdateExpression: 'SET executionArn = :arn', ConditionExpression: '#status = :locked',
+    ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':arn': executionArn, ':locked': 'LOCKED' },
+  }));
+}
+
+export async function recordCheckIn(lock: LockRecord, actor: string) {
+  const key = actor === lock.userA ? 'userACheckedIn' : 'userBCheckedIn';
+  const at = actor === lock.userA ? 'userACheckedInAt' : 'userBCheckedInAt';
+  if (lock[key]) return lock;
+  const now = new Date().toISOString();
+  const result = await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
+    UpdateExpression: 'SET #checked = :yes, #at = if_not_exists(#at, :now)',
+    ConditionExpression: '#status = :locked AND evaluateAt > :now',
+    ExpressionAttributeNames: { '#checked': key, '#at': at, '#status': 'status' },
+    ExpressionAttributeValues: { ':locked': 'LOCKED', ':yes': true, ':now': now }, ReturnValues: 'ALL_NEW',
+  }));
+  return result.Attributes as LockRecord;
+}
+
+export async function recordScan(lock: LockRecord, actor: string) {
+  const key = actor === lock.userA ? 'userAScannedB' : 'userBScannedA';
+  const result = await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
+    UpdateExpression: 'SET #scan = :yes' + (trustSettings.bothDirections ? '' : ', qrVerified = :yes'),
+    ConditionExpression: '#status = :locked AND evaluateAt > :now',
+    ExpressionAttributeNames: { '#scan': key, '#status': 'status' },
+    ExpressionAttributeValues: { ':locked': 'LOCKED', ':yes': true, ':now': new Date().toISOString() }, ReturnValues: 'ALL_NEW',
+  }));
+  const updated = result.Attributes as LockRecord;
+  if (trustSettings.bothDirections && updated.userAScannedB && updated.userBScannedA && !updated.qrVerified) {
+    const both = await db.send(new UpdateCommand({
+      TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
+      UpdateExpression: 'SET qrVerified = :yes',
+      ConditionExpression: '#status = :locked AND userAScannedB = :yes AND userBScannedA = :yes',
+      ExpressionAttributeNames: { '#status': 'status' },
+      ExpressionAttributeValues: { ':locked': 'LOCKED', ':yes': true }, ReturnValues: 'ALL_NEW',
+    }));
+    return both.Attributes as LockRecord;
+  }
+  return updated;
+}
+
+export function lockOutcome(lock: LockRecord): Outcome {
+  return evaluate({ ...lock, qrVerified: lock.qrVerified || Boolean(lock.userAScannedB && lock.userBScannedA) });
+}
+
+export async function resolveLock(lockId: string) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const lock = await getLock(lockId);
+    if (!lock || lock.status !== 'LOCKED') return lock;
+    if (Date.now() < Date.parse(lock.evaluateAt)) throw new Error('The evaluation window is still open.');
+
+    const outcome = lockOutcome(lock);
+    const status = outcome === 'VERIFIED_SWAP' ? 'COMPLETED' : outcome;
+    const matchStatus = outcome === 'VERIFIED_SWAP' || outcome === 'BOTH_PRESENT_NO_QR' ? 'COMPLETED' : 'GHOSTED';
+    const profiles = await Promise.all([getProfile(lock.userA), getProfile(lock.userB)]);
+    if (profiles.some(profile => !profile)) throw new Error('A participant profile was unavailable.');
+    const profileUpdates = profiles.map((entry, index) => {
+      const profile = entry!;
+      const effect = reputationEffect(outcome, index === 0 ? lock.userACheckedIn : lock.userBCheckedIn);
+      const score = Math.max(trustSettings.repFloor, profile.repScore + effect.delta);
+      return { Update: {
+        TableName: table(), Key: profileKey(profile.userId),
+        UpdateExpression: 'SET repScore = :score, verifiedSwaps = :verified, priorityBoost = :boost, GSI1SK = :index, updatedAt = :now',
+        ConditionExpression: 'repScore = :oldScore AND updatedAt = :previous',
+        ExpressionAttributeValues: { ':score': score, ':verified': profile.verifiedSwaps + effect.verified,
+          ':boost': profile.priorityBoost || effect.boost, ':index': repKey(score, profile.userId),
+          ':oldScore': profile.repScore, ':previous': profile.updatedAt, ':now': new Date().toISOString() },
+      } };
+    });
+    const pk = matchKey(lock.matchId);
+    try {
+      await db.send(new TransactWriteCommand({ TransactItems: [
+        { Update: { TableName: table(), Key: { PK: 'LOCK#' + lockId, SK: 'META' },
+          UpdateExpression: 'SET #status = :status, outcome = :outcome',
+          ConditionExpression: '#status = :locked AND userACheckedIn = :a AND userBCheckedIn = :b AND qrVerified = :qr AND ' +
+            (lock.userAScannedB ? 'userAScannedB = :yes' : 'attribute_not_exists(userAScannedB)') + ' AND ' +
+            (lock.userBScannedA ? 'userBScannedA = :yes' : 'attribute_not_exists(userBScannedA)'),
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: { ':status': status, ':outcome': outcome, ':locked': 'LOCKED', ':a': lock.userACheckedIn,
+            ':b': lock.userBCheckedIn, ':qr': lock.qrVerified, ...((lock.userAScannedB || lock.userBScannedA) && { ':yes': true }) },
+        } },
+        ...profileUpdates,
+        ...[{ PK: pk, SK: 'META' }, ...[lock.userA, lock.userB].map(id => ({ PK: user(id), SK: pk }))].map(Key => ({
+          Update: { TableName: table(), Key, UpdateExpression: 'SET #status = :status',
+            ConditionExpression: '#status = :locked', ExpressionAttributeNames: { '#status': 'status' },
+            ExpressionAttributeValues: { ':status': matchStatus, ':locked': 'LOCKED' },
+          },
+        })),
+      ] }));
+      return { ...lock, status, outcome } as LockRecord;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'TransactionCanceledException') throw error;
+      await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
+  throw new Error('Concurrent swap updates prevented resolution.');
+}
+
+export async function blockUser(actor: string, target: string, match?: Match, lock?: LockRecord) {
+  const createdAt = new Date().toISOString();
+  const pk = match ? matchKey(match.matchId) : undefined;
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { Put: { TableName: table(), Item: { PK: user(actor), SK: 'BLOCK#' + target, createdAt } } },
+    { Put: { TableName: table(), Item: { PK: user(target), SK: 'BLOCKEDBY#' + actor, createdAt } } },
+    ...(!match ? [{ ConditionCheck: { TableName: table(), Key: { PK: matchKey([actor, target].sort().join('_')), SK: 'META' },
+      ConditionExpression: 'attribute_not_exists(PK)',
+    } }] : []),
+    ...(pk && match ? [{ PK: pk, SK: 'META' }, ...[actor, target].map(id => ({ PK: user(id), SK: pk }))].map(Key => ({
+      Update: { TableName: table(), Key, UpdateExpression: 'SET #status = :blocked',
+        ConditionExpression: '#status = :previous', ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':previous': match.status },
+      },
+    })) : []),
+    ...(lock?.status === 'LOCKED' ? [{ Update: { TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
+      UpdateExpression: 'SET #status = :cancelled', ConditionExpression: '#status = :locked',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':cancelled': 'CANCELLED', ':locked': 'LOCKED' },
+    } }] : []),
+  ] }));
+}
+
+export async function reportUser(reporterId: string, report: { reportedUserId: string; matchId?: string; reason: string; details?: string }) {
+  const reportId = randomUUID();
+  await db.send(new PutCommand({ TableName: table(), Item: {
+    PK: 'REPORT#' + reportId, SK: 'META', reporterId, ...Object.fromEntries(Object.entries(report).filter(([, value]) => value !== undefined)),
+    createdAt: new Date().toISOString(), status: 'OPEN',
+  } }));
+  return reportId;
 }

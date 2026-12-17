@@ -15,6 +15,14 @@ Parameters:
     Type: String
     AllowedValues: ['true', 'false']
     Default: 'false'
+  AllowDemoBypass:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+  RequireBothQrDirections:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
   DemoEmailWhitelist:
     Type: String
     Default: ''
@@ -110,11 +118,20 @@ Resources:
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_REGION: !Ref BedrockRegion
           DEMO_MODE_ENABLED: !Ref DemoModeEnabled
+          ALLOW_DEMO_BYPASS: !Ref AllowDemoBypass
+          QR_REQUIRES_BOTH_DIRECTIONS: !Ref RequireBothQrDirections
+          STATE_MACHINE_ARN: !Ref SwapWorkflow
       Policies:
         - Statement:
             - Effect: Allow
               Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
               Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
+            - Effect: Allow
+              Action: states:StartExecution
+              Resource: !Ref SwapWorkflow
+            - Effect: Allow
+              Action: states:StopExecution
+              Resource: !Sub 'arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${AWS::StackName}-swaps:swap-*'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
@@ -188,6 +205,79 @@ Resources:
             ApiId: !Ref Api
             Path: "/locks/{id}"
             Method: GET
+        CheckIn:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/locks/{id}/checkin"
+            Method: POST
+        GetQr:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/locks/{id}/qr"
+            Method: GET
+        VerifyQr:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/locks/{id}/verify-qr"
+            Method: POST
+        Blocks:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/blocks"
+            Method: POST
+        Reports:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/reports"
+            Method: POST
+  TrustTasks:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/workflow.ts]
+        Target: es2024
+    Properties:
+      CodeUri: .
+      Handler: workflow.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          QR_REQUIRES_BOTH_DIRECTIONS: !Ref RequireBothQrDirections
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+  SwapLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+  SwapWorkflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub '${AWS::StackName}-swaps'
+      Type: STANDARD
+      DefinitionUri: workflow.asl.json
+      DefinitionSubstitutions:
+        TrustTaskArn: !GetAtt TrustTasks.Arn
+      Logging:
+        Level: ALL
+        IncludeExecutionData: false
+        Destinations:
+          - CloudWatchLogsLogGroup: { LogGroupArn: !GetAtt SwapLogs.Arn }
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref TrustTasks
+        - Statement:
+            - Effect: Allow
+              Action: [logs:CreateLogDelivery, logs:GetLogDelivery, logs:UpdateLogDelivery, logs:DeleteLogDelivery, logs:ListLogDeliveries, logs:PutResourcePolicy, logs:DescribeResourcePolicies, logs:DescribeLogGroups]
+              Resource: '*'
 Outputs:
   ApiUrl:
     Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'

@@ -18,7 +18,7 @@ export type Match = {
   matchId: string;
   userA: string;
   userB: string;
-  status: 'CHATTING' | 'LOCKED';
+  status: 'CHATTING' | 'LOCKED' | 'COMPLETED' | 'GHOSTED' | 'BLOCKED';
   activeLockId?: string;
   createdAt: string;
   icebreaker: string;
@@ -30,10 +30,19 @@ export type Spot = { spotName: string; spotAddress: string; spotLat: number; spo
 export type Proposal = Spot & { proposalId: string; meetupTime: string; status: 'PROPOSED' | 'ACCEPTED' | 'SUPERSEDED' };
 export type ProposalMessage = Omit<ChatMessage, 'body'> & { type: 'SWAP_PROPOSAL'; proposalPayload: Proposal };
 export type ThreadMessage = ChatMessage | ProposalMessage;
+export type Outcome = 'VERIFIED_SWAP' | 'ONE_SIDED_GHOST' | 'MUTUAL_FLAKE' | 'BOTH_PRESENT_NO_QR';
+export type QrPayload = { lockId: string; presenterId: string; token: string };
+export const reportReasons = ['HARASSMENT', 'ROMANTIC_PRESSURE', 'UNSAFE_MEETUP', 'FAKE_PROFILE', 'OTHER'] as const;
 export type LockView = Spot & {
   lockId: string;
   meetupTime: string;
-  status: 'LOCKED';
+  status: 'LOCKED' | 'COMPLETED' | 'ONE_SIDED_GHOST' | 'MUTUAL_FLAKE' | 'BOTH_PRESENT_NO_QR' | 'CANCELLED';
+  outcome?: Outcome;
+  evaluateAt: string;
+  demoMode: boolean;
+  qrVerified: boolean;
+  userA: string;
+  userB: string;
   userACheckedIn: boolean;
   userBCheckedIn: boolean;
 };
