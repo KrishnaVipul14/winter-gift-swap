@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambda';
+import { handler } from './api';
+import { tagWishlist } from './ai';
+import { campusIdentity } from './signup';
+import { publicProfile } from './store';
+import type { Wishlist } from './contracts';
+
+const wishlist: Wishlist = [
+  { name: 'Mystery novel', category: 'BOOKS' },
+  { name: 'Cocoa', category: 'SNACKS' },
+  { name: 'Pencil case', category: 'STATIONERY' },
+];
+
+test('campus gate accepts allowed suffixes and exact demo entries', () => {
+  process.env.DEMO_EMAIL_WHITELIST = 'judge@example.com';
+  assert.equal(campusIdentity('Student@Campus.AC.IN')?.domain, 'campus.ac.in');
+  assert.equal(campusIdentity('student@college.edu')?.demo, false);
+  assert.equal(campusIdentity('student@campus.ac.in.example') , undefined);
+  assert.equal(campusIdentity('judge@example.com')?.demo, true);
+  assert.equal(campusIdentity('another@example.com'), undefined);
+});
+
+test('tagging validates Nova output and falls back on malformed or failed responses', async () => {
+  const result = await tagWishlist(wishlist, async () => JSON.stringify({
+    vibe_tags: ['Books', 'Cozy', 'Drawing'],
+    budget_tier: 'UNDER_300',
+    surprise_gift_ideas: ['Bookmarks', 'Mug', 'Brush'],
+  }));
+  assert.deepEqual(result.vibeTags, ['books', 'cozy', 'drawing']);
+  assert.equal(result.aiFallback, false);
+  assert.deepEqual(await tagWishlist(wishlist, async () => 'not JSON'), {
+    vibeTags: [], budgetTier: '300_700', surpriseIdeas: [], aiFallback: true,
+  });
+  assert.equal((await tagWishlist(wishlist, async () => { throw new Error('offline'); })).aiFallback, true);
+});
+
+test('profile serialization keeps age, email and campus out of the response', () => {
+  const response = publicProfile({
+    userId: 'actor', wishlist, vibeTags: [], budgetTier: '300_700', surpriseIdeas: [], aiFallback: false,
+    repScore: 100, verifiedSwaps: 0, age: 20, email: 'actor@campus.ac.in', campus: 'campus.ac.in',
+    createdAt: '', updatedAt: '', priorityBoost: false,
+  });
+  assert.equal('age' in response, false);
+  assert.equal('email' in response, false);
+  assert.equal('campus' in response, false);
+});
+
+test('health is public while profile requires verified claims and rejects visitors under 18', async () => {
+  const context = {} as Context;
+  const invoke = (routeKey: string, claims?: object, age?: number) => handler({
+    routeKey, requestContext: { authorizer: claims ? { jwt: { claims, scopes: [] } } : undefined },
+    body: age === undefined ? undefined : JSON.stringify({ age, wishlist }),
+  } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer, context, () => {});
+  assert.equal((await invoke('GET /health') as { statusCode: number }).statusCode, 200);
+  assert.equal((await invoke('GET /profile') as { statusCode: number }).statusCode, 401);
+  const claims = { sub: '1a550d56-9302-4626-91fc-9d32f9994277', email: 'student@campus.ac.in', email_verified: true };
+  const response = await invoke('PUT /profile', claims, 17) as { statusCode: number; body: string };
+  assert.equal(response.statusCode, 403);
+  assert.equal(JSON.parse(response.body).error.code, 'UNDER_AGE');
+});

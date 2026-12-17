@@ -1,0 +1,30 @@
+import { z } from 'zod';
+import { categories, tiers } from './contracts';
+
+export const budgetSchema = z.object({ budgetTier: z.enum(tiers) }).strict();
+const wishlistItem = z.object({ name: z.string().trim().min(1).max(60), category: z.enum(categories) }).strict();
+export const profileInput = z.object({
+  age: z.number().int().min(0).max(100),
+  wishlist: z.array(wishlistItem).min(3).max(4),
+}).strict();
+
+export const taggingSchema = z.object({
+  vibe_tags: z.array(z.string().trim().min(1).max(24).toLowerCase()).min(3).max(5),
+  budget_tier: z.enum(tiers),
+  surprise_gift_ideas: z.array(z.string().trim().min(1).max(120)).length(3),
+}).strict();
+
+export const userId = z.string().uuid();
+export const swipeInput = z.object({ targetId: userId, direction: z.enum(['RIGHT', 'LEFT']) }).strict();
+export const messageInput = z.object({ type: z.literal('TEXT'), body: z.string().trim().min(1).max(1000) }).strict();
+export const spotSchema = z.object({
+  spotName: z.string().trim().min(1),
+  spotAddress: z.string().trim().min(1),
+  spotLat: z.number().min(-90).max(90),
+  spotLng: z.number().min(-180).max(180),
+});
+export const proposalInput = z.object({
+  type: z.literal('SWAP_PROPOSAL'),
+  proposal: spotSchema.extend({ meetupTime: z.iso.datetime({ offset: true }) }).strict(),
+}).strict();
+export const lockInput = z.object({ proposalId: z.string().uuid(), demoMode: z.boolean().optional() }).strict();

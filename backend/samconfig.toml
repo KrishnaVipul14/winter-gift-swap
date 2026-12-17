@@ -1,0 +1,8 @@
+version = 0.1
+
+[default.deploy.parameters]
+region = "ap-south-1"
+stack_name = "frostswap"
+resolve_s3 = true
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true

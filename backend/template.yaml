@@ -1,0 +1,197 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: FrostSwap campus gift exchange
+Parameters:
+  FrontendOrigin:
+    Type: String
+    Default: http://localhost:5173
+  BedrockRegion:
+    Type: String
+    Default: ap-south-1
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-lite-v1:0
+  DemoModeEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'false'
+  DemoEmailWhitelist:
+    Type: String
+    Default: ''
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    MemorySize: 256
+    Timeout: 20
+    Environment:
+      Variables:
+        ALLOWED_EMAIL_SUFFIXES: .ac.in,.edu
+        DEMO_EMAIL_WHITELIST: !Ref DemoEmailWhitelist
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: FrostSwapTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+        - { AttributeName: GSI1PK, AttributeType: S }
+        - { AttributeName: GSI1SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - { AttributeName: GSI1PK, KeyType: HASH }
+            - { AttributeName: GSI1SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+  Signup:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/signup.ts]
+        Target: es2024
+    Properties:
+      CodeUri: .
+      Handler: signup.handler
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      AutoVerifiedAttributes: [email]
+      LambdaConfig: { PreSignUp: !GetAtt Signup.Arn }
+  SignupPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Signup
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt Pool.Arn
+  PoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref FrontendOrigin, 'http://localhost:5173']
+        AllowMethods: [GET, POST, PUT, PATCH, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+      Auth:
+        DefaultAuthorizer: CampusJwt
+        Authorizers:
+          CampusJwt:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${Pool}'
+              audience: [!Ref PoolClient]
+  Routes:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/api.ts]
+        Target: es2024
+    Properties:
+      CodeUri: .
+      Handler: api.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_REGION: !Ref BedrockRegion
+          DEMO_MODE_ENABLED: !Ref DemoModeEnabled
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+              Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
+                - !Sub 'arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0'
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/health"
+            Method: GET
+            Auth: { Authorizer: NONE }
+        GetProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile"
+            Method: GET
+        PutProfile:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile"
+            Method: PUT
+        Budget:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile/budget"
+            Method: PATCH
+        Deck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/deck"
+            Method: GET
+        Swipes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/swipes"
+            Method: POST
+        Matches:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches"
+            Method: GET
+        GetMessages:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/messages"
+            Method: GET
+        PostMessages:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/messages"
+            Method: POST
+        Lock:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/lock"
+            Method: POST
+        GetLock:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/locks/{id}"
+            Method: GET
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  UserPoolId:
+    Value: !Ref Pool
+  UserPoolClientId:
+    Value: !Ref PoolClient

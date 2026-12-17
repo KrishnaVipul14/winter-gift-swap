@@ -1,0 +1,25 @@
+{
+  "name": "frostswap-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsx --test src/*.test.ts",
+    "build": "esbuild src/api.ts src/signup.ts --bundle --platform=node --target=node24 --outdir=dist",
+    "seed": "tsx scripts/seed.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.950.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1192.0",
+    "@aws-sdk/client-dynamodb": "^3.950.0",
+    "@aws-sdk/lib-dynamodb": "^3.950.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}

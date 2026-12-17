@@ -1,0 +1,39 @@
+export const tiers = ['UNDER_300', '300_700', '700_PLUS'] as const;
+export const categories = ['BOOKS', 'STATIONERY', 'SNACKS', 'TECH', 'WINTERWEAR', 'BEAUTY', 'GAMES', 'DECOR', 'OTHER'] as const;
+export type BudgetTier = typeof tiers[number];
+export type Wishlist = { name: string; category: typeof categories[number] }[];
+export type Profile = {
+  userId: string;
+  wishlist: Wishlist;
+  vibeTags: string[];
+  budgetTier: BudgetTier;
+  surpriseIdeas: string[];
+  repScore: number;
+  verifiedSwaps: number;
+  aiFallback: boolean;
+};
+export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean };
+
+export type Match = {
+  matchId: string;
+  userA: string;
+  userB: string;
+  status: 'CHATTING' | 'LOCKED';
+  activeLockId?: string;
+  createdAt: string;
+  icebreaker: string;
+  activeProposalMessageId?: string;
+};
+export type ChatMessage = { id: string; senderId: string; body: string; createdAt: string };
+
+export type Spot = { spotName: string; spotAddress: string; spotLat: number; spotLng: number };
+export type Proposal = Spot & { proposalId: string; meetupTime: string; status: 'PROPOSED' | 'ACCEPTED' | 'SUPERSEDED' };
+export type ProposalMessage = Omit<ChatMessage, 'body'> & { type: 'SWAP_PROPOSAL'; proposalPayload: Proposal };
+export type ThreadMessage = ChatMessage | ProposalMessage;
+export type LockView = Spot & {
+  lockId: string;
+  meetupTime: string;
+  status: 'LOCKED';
+  userACheckedIn: boolean;
+  userBCheckedIn: boolean;
+};

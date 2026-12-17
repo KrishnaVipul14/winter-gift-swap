@@ -13,3 +13,4 @@ amplify_outputs.*
 .codex/
 .DS_Store
 *.log
+.aws-sam/
