@@ -14,3 +14,6 @@ amplify_outputs.*
 .DS_Store
 *.log
 .aws-sam/
+
+awh/
+graphify-out/
