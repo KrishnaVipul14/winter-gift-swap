@@ -1,0 +1,31 @@
+{
+  "name": "winter-gift-swap",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "pnpm --filter giftfold-web run dev",
+    "build": "pnpm --filter giftfold-web --filter giftfold-backend run build",
+    "check": "pnpm --filter giftfold-web --filter giftfold-backend run check",
+    "test": "pnpm --filter giftfold-backend run test",
+    "seed": "pnpm --filter giftfold-backend run seed",
+    "dev:frontend": "pnpm --filter giftfold-web run dev",
+    "build:frontend": "pnpm --filter giftfold-web run build",
+    "check:frontend": "pnpm --filter giftfold-web run check",
+    "build:backend": "pnpm --filter giftfold-backend run build",
+    "check:backend": "pnpm --filter giftfold-backend run check",
+    "test:backend": "pnpm --filter giftfold-backend run test",
+    "seed:backend": "pnpm --filter giftfold-backend run seed"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.5.2",
+      "onFail": "download"
+    }
+  },
+  "type": "module"
+}

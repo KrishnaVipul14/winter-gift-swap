@@ -3,14 +3,15 @@ frontend:
   phases:
     preBuild:
       commands:
-        - npm ci --prefix frontend
+        - nvm use 24
+        - corepack pnpm install --frozen-lockfile
     build:
       commands:
-        - npm --prefix frontend run build
+        - corepack pnpm --filter giftfold-web build
   artifacts:
     baseDirectory: frontend/dist
     files:
       - '**/*'
   cache:
     paths:
-      - frontend/node_modules/**/*
+      - node_modules/**/*

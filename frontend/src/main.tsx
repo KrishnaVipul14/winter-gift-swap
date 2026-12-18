@@ -3,8 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
 import { ArrowRight, Gift, HeartHandshake, Layers, ListChecks, MapPin } from 'lucide-react';
-import { categories, tiers, type Card, type ChatMessage, type LockView, type Match, type Profile, type Spot, type ThreadMessage, type Wishlist } from '../../backend/src/contracts';
-import venueConfig from '../../backend/src/spots.json';
+import { categories, tiers, type Card, type ChatMessage, type Match, type MeetupState, type Profile, type ThreadMessage, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
 import { LockedMeetup } from './meetup';
@@ -12,7 +11,8 @@ import { SafetyActions } from './safety';
 import { SwipeCard, type Direction } from './deck';
 import { GiftfoldGuide } from './guide';
 import { PrivateSelfie } from './selfie';
-import { displayMeetupTime, earliestMeetupTime, verifiedMeetupTime } from './meetup-time';
+import { displayMeetupTime } from './meetup-time';
+import { SharedMeetup } from './shared-meetup';
 import './style.css';
 
 const budgetLabels = { UNDER_300: 'Under ₹300', '300_700': '₹300–₹700', '700_PLUS': 'Above ₹700' };
@@ -165,14 +165,23 @@ function Matches() {
 
 function Chat({ actor }: { actor: string }) {
   const { matchId } = useParams();
+  return <ChatThread key={matchId} actor={actor} matchId={matchId!} />;
+}
+
+function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [match, setMatch] = useState<MatchCard>();
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
-  const spots: Spot[] = venueConfig;
-  const [spotIndex, setSpotIndex] = useState(0);
-  const [meetupTime, setMeetupTime] = useState('');
-  const [reviewedProposal, setReviewedProposal] = useState<string>();
-  const validMeetupTime = verifiedMeetupTime(meetupTime);
-  const [demoMode, setDemoMode] = useState(false);
+  const [meetup, setMeetup] = useState<MeetupState>();
+  function applyMeetup(next: MeetupState) {
+    setMeetup(current => {
+      if (!current || next.lockId || next.draft.revision > current.draft.revision) return next;
+      if (current.lockId || next.draft.revision < current.draft.revision) return current;
+      return { draft: { ...next.draft,
+        userAConfirmed: current.draft.userAConfirmed || next.draft.userAConfirmed,
+        userBConfirmed: current.draft.userBConfirmed || next.draft.userBConfirmed,
+      } };
+    });
+  }
   const navigate = useNavigate();
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -186,11 +195,13 @@ function Chat({ actor }: { actor: string }) {
       try {
         if (!document.hidden) {
           const path = `/matches/${matchId}/messages${cursor ? '?after=' + encodeURIComponent(cursor) : ''}`;
-          const [page, matches] = await Promise.all([
+          const [page, matches, meetupState] = await Promise.all([
             api<ThreadMessage[]>(path, 'GET', undefined, request.signal),
             api<MatchCard[]>('/matches', 'GET', undefined, request.signal),
+            api<MeetupState>(`/matches/${matchId}/meetup`, 'GET', undefined, request.signal),
           ]);
           if (request.signal.aborted) return;
+          applyMeetup(meetupState);
           setMatch(matches.find(item => item.matchId === matchId));
           if (page.length) {
             cursor = page.at(-1)?.id;
@@ -220,43 +231,10 @@ function Chat({ actor }: { actor: string }) {
     finally { setBusy(false); }
   }
 
-  async function propose(event: FormEvent) {
-    event.preventDefault();
-    const spot = spots?.[spotIndex];
-    if (!spot || busy) return;
-    if (!validMeetupTime) { setError('Choose a future date and time in IST.'); return; }
-    setBusy(true);
-    setError('');
-    try {
-      const message = await api<ThreadMessage>(`/matches/${matchId}/messages`, 'POST', {
-        type: 'SWAP_PROPOSAL', proposal: { ...spot, meetupTime: validMeetupTime },
-      });
-      setMessages(current => current.some(item => item.id === message.id) ? current : [...current, message]);
-      setMeetupTime('');
-    } catch (cause) { setError(readError(cause)); }
-    finally { setBusy(false); }
-  }
-
-  async function accept(proposalId: string) {
-    setBusy(true);
-    setError('');
-    try {
-      const lock = await api<LockView>(`/matches/${matchId}/lock`, 'POST', { proposalId, ...(demoMode && { demoMode: true }) });
-      navigate('/lock/' + lock.lockId);
-    } catch (cause) { setError(readError(cause)); }
-    finally { setBusy(false); }
-  }
-
-  const latestProposal = messages.filter(message => 'proposalPayload' in message)
-    .sort((a, b) => b.id.localeCompare(a.id))[0];
-
   return <section className="content-card frost-form">
     <Link to="/matches">All matches</Link>
     <h1>Private chat</h1>
     {match && <SafetyActions peer={match.peer.userId} matchId={match.matchId} onBlock={() => navigate('/matches')} />}
-    {match?.status === 'CHATTING' && import.meta.env.VITE_DEMO_MODE_ENABLED === 'true' && <label className="adult-check">
-      <input type="checkbox" checked={demoMode} onChange={event => setDemoMode(event.target.checked)} /> Demo mode for the next lock
-    </label>}
     {match && <><p className="notice">{match.icebreaker}</p>
       <details><summary>Partner’s wishlist</summary><ul>{match.peer.wishlist.map((item, index) => <li key={index}>{item.name}</li>)}</ul></details></>}
     <div className="chat-log" role="log" aria-label="Messages">
@@ -264,20 +242,6 @@ function Chat({ actor }: { actor: string }) {
         <strong>{message.senderId === actor ? 'You' : 'Swap partner'}</strong>
         {'proposalPayload' in message ? <>
           <p>{message.proposalPayload.spotName} · {displayMeetupTime(message.proposalPayload.meetupTime)}</p>
-          {message.id === latestProposal?.id
-            ? match?.status !== 'CHATTING' ? <p>Meetup locked</p>
-              : message.senderId !== actor && (reviewedProposal === message.proposalPayload.proposalId
-                ? <div className="form-stack">
-                  <p>Confirm {message.proposalPayload.spotName} at {displayMeetupTime(message.proposalPayload.meetupTime)}.</p>
-                  <div className="actions">
-                    <button className="button primary" disabled={busy || Date.parse(message.proposalPayload.meetupTime) <= Date.now()}
-                      onClick={() => void accept(message.proposalPayload.proposalId)}>Confirm &amp; lock</button>
-                    <button className="text-button" onClick={() => setReviewedProposal(undefined)}>Back</button>
-                  </div>
-                </div>
-                : <button className="button secondary" disabled={busy}
-                  onClick={() => setReviewedProposal(message.proposalPayload.proposalId)}>Review meetup</button>)
-            : <p>Superseded proposal</p>}
         </> : <p>{message.body}</p>}
       </div>)}
     </div>
@@ -285,21 +249,8 @@ function Chat({ actor }: { actor: string }) {
       <input aria-label="Message" maxLength={1000} value={draft} onChange={event => setDraft(event.target.value)} />
       <button className="button primary" disabled={!draft.trim() || busy}>Send</button>
     </form>
-    {match?.activeLockId
-      ? <p><Link to={'/lock/' + match.activeLockId}>View locked meetup</Link></p>
-      : match?.status === 'CHATTING' && <form className="form-stack frost-proposal" onSubmit={propose}>
-        <h2>{latestProposal ? 'Counter-propose a meetup' : 'Propose a meetup'}</h2>
-        <p>Meet safely. Pick a well-lit public spot like a cafe, bookstore, mall, or campus canteen. Your personal GPS is never stored.</p>
-        {spots?.length ? <>
-          <label>Public venue<select value={spotIndex} onChange={event => setSpotIndex(Number(event.target.value))}>
-            {spots.map((spot, index) => <option key={index} value={index}>{spot.spotName} · {spot.spotAddress}</option>)}
-          </select></label>
-          <label>Meetup date and time (IST)<input type="datetime-local" required min={earliestMeetupTime()} value={meetupTime}
-            onChange={event => setMeetupTime(event.target.value)} /></label>
-          {validMeetupTime && <p>Your partner will see {displayMeetupTime(validMeetupTime)}.</p>}
-          <button className="button secondary" disabled={busy || !validMeetupTime}>Send proposal</button>
-        </> : spots && <p className="muted">Your campus does not have any configured public venues yet.</p>}
-      </form>}
+    {match && meetup && <SharedMeetup actor={actor} match={match} state={meetup} apply={applyMeetup} />}
+    {(meetup?.lockId || match?.activeLockId) && <p><Link to={'/lock/' + (meetup?.lockId ?? match?.activeLockId)}>View locked meetup</Link></p>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambda';
 import { handler } from './api';
 import type { LockView, Outcome, ProposalMessage, Spot, Wishlist } from './contracts';
@@ -64,18 +64,54 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
         assert.equal(results.filter(Boolean).length, 1);
         assert.equal((await store.matches(userA)).length, 1);
         assert.equal((await store.matches(userB)).length, 1);
-        const proposalResult = await call(userA, 'POST /matches/{id}/messages', matchId, {
-          type: 'SWAP_PROPOSAL', proposal: { ...venue, meetupTime: new Date(Date.now() + 60_000).toISOString() },
-        });
-        assert.equal(proposalResult.status, 201, JSON.stringify(proposalResult.body));
-        const proposal = proposalResult.body as ProposalMessage;
-        const input = { proposalId: proposal.proposalPayload.proposalId, demoMode: true };
-        assert.equal((await call(userA, 'POST /matches/{id}/lock', matchId, input)).status, 409);
-        const accepted = await call(userB, 'POST /matches/{id}/lock', matchId, input);
-        assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+        const meetupRoute = 'GET /matches/{id}/meetup';
+        const editRoute = 'PATCH /matches/{id}/meetup';
+        const confirmRoute = 'POST /matches/{id}/meetup/confirm';
+        const initial = await call(userA, meetupRoute, matchId);
+        assert.equal(initial.body.draft.spotLat, venue.spotLat);
+        const meetupTime = new Date(Date.now() + 60_000).toISOString();
+        const proposal: ProposalMessage = {
+          id: createdAt + '#' + randomUUID(), senderId: userA, createdAt, type: 'SWAP_PROPOSAL',
+          proposalPayload: { ...venue, proposalId: randomUUID(), meetupTime, status: 'PROPOSED' },
+        };
+        const pk = 'MATCH#' + matchId;
+        await doc.send(new PutCommand({ TableName: table, Item: { PK: pk, SK: 'MSG#' + proposal.id, ...proposal } }));
+        await doc.send(new UpdateCommand({ TableName: table, Key: { PK: pk, SK: 'META' },
+          UpdateExpression: 'SET activeProposalMessageId = :id', ExpressionAttributeValues: { ':id': proposal.id } }));
+        const migrated = await call(userB, meetupRoute, matchId);
+        assert.equal(migrated.body.draft.meetupTime, meetupTime);
+        assert.equal(migrated.body.draft.userAConfirmed, false);
+        assert.equal(migrated.body.draft.userBConfirmed, false);
+        const first = await call(userA, confirmRoute, matchId, { revision: 0 });
+        assert.equal(first.status, 200, JSON.stringify(first.body));
+        assert.equal(first.body.lockId, undefined);
+        assert.equal(first.body.draft.userAConfirmed, true);
+
+        const finalSpot = { ...venue, spotName: 'Shared pin', spotLat: venue.spotLat + 0.02 };
+        const edits = await Promise.all([
+          call(userA, editRoute, matchId, { revision: 0, spot: finalSpot, demoMode: true }),
+          call(userB, editRoute, matchId, { revision: 0, spot: finalSpot, demoMode: true }),
+        ]);
+        assert.deepEqual(edits.map(result => result.status).sort(), [200, 409]);
+        assert.equal(edits.find(result => result.status === 200)?.body.draft.userAConfirmed, false);
+        assert.equal((await call(userB, confirmRoute, matchId, { revision: 0 })).status, 409);
+
+        const confirmed = await Promise.all([
+          call(userA, confirmRoute, matchId, { revision: 1 }),
+          call(userB, confirmRoute, matchId, { revision: 1 }),
+          call(userB, confirmRoute, matchId, { revision: 1 }),
+        ]);
+        for (const response of confirmed) assert.equal(response.status, 200, JSON.stringify(response.body));
+        const lockId = confirmed.find(result => result.body.lockId)?.body.lockId;
+        assert.ok(lockId);
+        assert.ok(confirmed.every(result => !result.body.lockId || result.body.lockId === lockId));
+        assert.equal((await call(userB, confirmRoute, matchId, { revision: 1 })).body.lockId, lockId);
+        assert.equal((await call(userB, editRoute, matchId, { revision: 1, spot: venue })).status, 409);
+        const accepted = await call(userB, 'GET /locks/{id}', lockId);
         const lock = accepted.body as LockView;
+        assert.equal(lock.spotLat, finalSpot.spotLat);
+        assert.equal(lock.spotLng, finalSpot.spotLng);
         assert.equal('hmacSecret' in accepted.body, false);
-        assert.equal((await call(userB, 'POST /matches/{id}/lock', matchId, input)).body.lockId, lock.lockId);
         assert.equal((await call(randomUUID(), 'GET /locks/{id}', lock.lockId)).status, 404);
         return { userA, userB, matchId, lock };
       }
@@ -91,10 +127,12 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
         const outOfRange = await call(userA, 'POST /locks/{id}/checkin', lock.lockId, { lat: 0, lng: 0 });
         assert.equal(outOfRange.body.error.code, 'OUT_OF_RANGE');
         assert.equal((await call(userA, 'POST /locks/{id}/checkin', lock.lockId,
+          { lat: venue.spotLat, lng: venue.spotLng })).body.error.code, 'OUT_OF_RANGE');
+        assert.equal((await call(userA, 'POST /locks/{id}/checkin', lock.lockId,
           { lat: 0, lng: 0, demoBypassLocation: true })).body.error.code, 'DEMO_DISABLED');
         for (const actor of [scenario.inA && userA, scenario.inB && userB]) {
           if (!actor) continue;
-          const response = await call(actor, 'POST /locks/{id}/checkin', lock.lockId, { lat: venue.spotLat, lng: venue.spotLng });
+          const response = await call(actor, 'POST /locks/{id}/checkin', lock.lockId, { lat: lock.spotLat, lng: lock.spotLng });
           assert.equal(response.status, 200, JSON.stringify(response.body));
           assert.equal('lat' in response.body, false);
           assert.equal('lng' in response.body, false);

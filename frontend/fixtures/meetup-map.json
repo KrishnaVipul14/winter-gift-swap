@@ -1,0 +1,20 @@
+{
+  "version": 8,
+  "sources": {
+    "campus": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [[[85.083, 25.593], [85.089, 25.593], [85.089, 25.598], [85.083, 25.598], [85.083, 25.593]]]
+        }
+      }
+    }
+  },
+  "layers": [
+    {"id": "background", "type": "background", "paint": {"background-color": "#f1efe7"}},
+    {"id": "campus", "type": "fill", "source": "campus", "paint": {"fill-color": "#c9deb3"}}
+  ]
+}

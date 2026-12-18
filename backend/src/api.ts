@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { icebreaker, tagWishlist } from './ai';
-import { blockInput, budgetSchema, lockInput, messageInput, presenceInput, profileInput, proposalInput, reportInput, spotSchema, swipeInput, userId, verifyQrInput } from './validation';
+import { blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileInput, reportInput, spotSchema, swipeInput, userId, verifyQrInput } from './validation';
 import { campusIdentity } from './signup';
 import * as store from './store';
 import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
@@ -10,7 +10,9 @@ import { startWorkflow, stopWorkflow } from './workflow';
 import { removeSelfie, selfiePreview, selfieUpload } from './selfie';
 import venueConfig from './spots.json';
 
-const spots = spotSchema.array().parse(venueConfig);
+import { searchPlaces } from './places';
+
+const campus = spotSchema.parse(venueConfig[0]);
 
 function json(statusCode: number, body: unknown) {
   return { statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(body) };
@@ -93,14 +95,68 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const lock = await store.lockForParticipant(event.pathParameters?.id ?? '', id);
         return lock ? json(200, lock) : failure(403, 'FORBIDDEN', 'This lock is available to its participants.');
       }
-      case 'POST /matches/{id}/lock': {
-        const match = await store.getMatch(event.pathParameters?.id ?? '');
-        if (!match || match.status === 'BLOCKED' || (match.userA !== id && match.userB !== id)) return failure(403, 'FORBIDDEN', 'This match is available to its participants.');
-        const request = lockInput.parse(body);
-        if (request.demoMode && process.env.DEMO_MODE_ENABLED !== 'true') return failure(400, 'DEMO_DISABLED', 'Demo mode is disabled.');
-        const lock = await store.acceptProposal(match, id, request.proposalId, Boolean(request.demoMode));
-        if (lock) await startWorkflow(lock.lockId);
-        return lock ? json(200, lock) : failure(409, 'PROPOSAL_UNAVAILABLE', 'Only the recipient can accept an active, future proposal.');
+      case 'GET /matches/{id}/places':
+      case 'GET /matches/{id}/meetup':
+      case 'PATCH /matches/{id}/meetup':
+      case 'POST /matches/{id}/meetup/confirm': {
+        const matchId = event.pathParameters?.id ?? '';
+        const forbidden = () => failure(403, 'FORBIDDEN', 'This match is available to its participants.');
+        let match = await store.getMatch(matchId);
+        if (!match || match.status === 'BLOCKED' || (match.userA !== id && match.userB !== id)) return forbidden();
+        if (event.routeKey === 'GET /matches/{id}/places') {
+          if (match.status !== 'CHATTING') return failure(409, 'MATCH_LOCKED', 'This meetup is already locked.');
+          const query = z.string().trim().min(1).max(200).parse(event.queryStringParameters?.q);
+          try { return json(200, await searchPlaces(query, campus)); }
+          catch { return failure(503, 'PLACES_UNAVAILABLE', 'Place search is unavailable. Try again or choose a pin on the map.'); }
+        }
+
+        const conflict = () => failure(409, 'MEETUP_CHANGED', 'The meetup changed. Review the latest pin and time.');
+        if (event.routeKey === 'PATCH /matches/{id}/meetup') {
+          const { revision, spot, meetupTime, demoMode } = meetupEditInput.parse(body);
+          if (match.status !== 'CHATTING') return conflict();
+          const draft = await store.meetupDraft(match, campus);
+          if (draft.revision !== revision) return conflict();
+          if (demoMode && process.env.DEMO_MODE_ENABLED !== 'true') return failure(400, 'DEMO_DISABLED', 'Demo mode is disabled.');
+          if (meetupTime && Date.parse(meetupTime) <= Date.now()) return failure(400, 'INVALID_MEETUP', 'Choose a future meetup time.');
+          try {
+            const updated = await store.editMeetup(match, draft, { ...spot, ...(meetupTime && { meetupTime }), ...(demoMode !== undefined && { demoMode }) });
+            return json(200, { draft: updated });
+          } catch (error) {
+            if (store.isConditional(error)) return conflict();
+            throw error;
+          }
+        }
+
+        const confirm = event.routeKey === 'POST /matches/{id}/meetup/confirm';
+        const input = confirm ? meetupConfirmInput.parse(body) : undefined;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (!match || match.status === 'BLOCKED') return forbidden();
+          const draft = await store.meetupDraft(match, campus);
+          if (input && (draft.revision !== input.revision || (match.activeLockId && !match.meetup))) return conflict();
+          if (match.activeLockId) {
+            const lock = await store.getLock(match.activeLockId);
+            if (lock) {
+              await startWorkflow(lock.lockId);
+              return json(200, { draft: { ...draft, spotName: lock.spotName, spotAddress: lock.spotAddress,
+                spotLat: lock.spotLat, spotLng: lock.spotLng, meetupTime: lock.meetupTime,
+                demoMode: lock.demoMode, userAConfirmed: true, userBConfirmed: true }, lockId: lock.lockId });
+            }
+          }
+          if (!input) return json(200, { draft });
+          if (match.status !== 'CHATTING') return conflict();
+          if (!draft.meetupTime || Date.parse(draft.meetupTime) <= Date.now()) {
+            return failure(400, 'INVALID_MEETUP', 'Choose a future meetup time.');
+          }
+          try {
+            const updated = await store.confirmMeetup(match, draft, id);
+            if (updated.lockId) await startWorkflow(updated.lockId);
+            return json(200, updated);
+          } catch (error) {
+            if (!store.isConditional(error) && !(error instanceof Error && error.name === 'TransactionCanceledException')) throw error;
+            match = await store.getMatch(matchId);
+          }
+        }
+        return conflict();
       }
       case 'POST /locks/{id}/checkin':
       case 'GET /locks/{id}/qr':
@@ -165,18 +221,6 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
           return json(200, await store.messages(match.matchId, cursor));
         }
         const createdAt = new Date().toISOString();
-        const proposal = proposalInput.safeParse(body);
-        if (proposal.success) {
-          if (match.status !== 'CHATTING') return failure(409, 'MATCH_LOCKED', 'This meetup is already locked.');
-          const { spotName, spotAddress, spotLat, spotLng, meetupTime } = proposal.data.proposal;
-          const spot = spots.find(item => item.spotName === spotName && item.spotAddress === spotAddress
-            && item.spotLat === spotLat && item.spotLng === spotLng);
-          if (!spot || Date.parse(meetupTime) <= Date.now()) return failure(400, 'INVALID_MEETUP', 'Choose a listed public venue and a future time.');
-          const message = { id: `${createdAt}#${randomUUID()}`, senderId: id, createdAt, type: 'SWAP_PROPOSAL' as const,
-            proposalPayload: { ...spot, proposalId: randomUUID(), meetupTime, status: 'PROPOSED' as const } };
-          await store.saveProposal(match, message);
-          return json(201, message);
-        }
         const input = messageInput.parse(body);
         const message = { id: `${createdAt}#${randomUUID()}`, senderId: id, body: input.body, createdAt };
         await store.addMessage(match.matchId, message);

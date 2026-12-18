@@ -77,13 +77,8 @@ Resources:
             AllowedHeaders: ['*']
   Signup:
     Type: AWS::Serverless::Function
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        EntryPoints: [src/signup.ts]
-        Target: es2024
     Properties:
-      CodeUri: .
+      CodeUri: dist/
       Handler: signup.handler
   Pool:
     Type: AWS::Cognito::UserPool
@@ -122,13 +117,8 @@ Resources:
               audience: [!Ref PoolClient]
   Routes:
     Type: AWS::Serverless::Function
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        EntryPoints: [src/api.ts]
-        Target: es2024
     Properties:
-      CodeUri: .
+      CodeUri: dist/
       Handler: api.handler
       Environment:
         Variables:
@@ -157,6 +147,9 @@ Resources:
             - Effect: Allow
               Action: states:StopExecution
               Resource: !Sub 'arn:${AWS::Partition}:states:${AWS::Region}:${AWS::AccountId}:execution:${AWS::StackName}-swaps:swap-*'
+            - Effect: Allow
+              Action: geo-places:SearchText
+              Resource: !Sub 'arn:${AWS::Partition}:geo-places:ap-south-1::provider/default'
             - Effect: Allow
               Action: bedrock:InvokeModel
               Resource:
@@ -236,12 +229,30 @@ Resources:
             ApiId: !Ref Api
             Path: "/matches/{id}/messages"
             Method: POST
-        Lock:
+        GetMeetup:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
-            Path: "/matches/{id}/lock"
+            Path: "/matches/{id}/meetup"
+            Method: GET
+        EditMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/meetup"
+            Method: PATCH
+        ConfirmMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/meetup/confirm"
             Method: POST
+        SearchPlaces:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/places"
+            Method: GET
         GetLock:
           Type: HttpApi
           Properties:
@@ -280,13 +291,8 @@ Resources:
             Method: POST
   TrustTasks:
     Type: AWS::Serverless::Function
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        EntryPoints: [src/workflow.ts]
-        Target: es2024
     Properties:
-      CodeUri: .
+      CodeUri: dist/
       Handler: workflow.handler
       Environment:
         Variables:
