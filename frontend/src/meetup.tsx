@@ -43,7 +43,7 @@ function Scanner({ onScan, onError }: { onScan: (text: string) => void; onError:
   useEffect(() => {
     let cancelled = false;
     let stop: () => void = () => {};
-    void import('html5-qrcode').then(async ({ Html5Qrcode }) => {
+    void import('../node_modules/html5-qrcode/esm/index.js').then(async ({ Html5Qrcode }) => {
       if (cancelled) return;
       const scanner = new Html5Qrcode('meetup-camera', false);
       const cleanup = async () => {
