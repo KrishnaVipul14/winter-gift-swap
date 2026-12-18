@@ -21,14 +21,10 @@ jobs:
         with:
           node-version: '24'
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: '11.29.1'
-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter giftfold-backend check
-      - run: pnpm --filter giftfold-backend test
-      - run: pnpm --filter giftfold-backend build
+      - run: npm ci --prefix backend
+      - run: npm --prefix backend run check
+      - run: npm --prefix backend test
+      - run: npm --prefix backend run build
 
       - uses: aws-actions/setup-sam@v3
 

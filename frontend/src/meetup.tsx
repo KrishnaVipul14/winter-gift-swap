@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { QRCodeSVG } from 'giftfold-qr';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
 import { MeetupMap } from './meetup-map';
@@ -16,6 +15,24 @@ const outcomeLabels: Record<NonNullable<LockView['outcome']>, string> = {
   MUTUAL_FLAKE: 'Neither participant checked in',
   BOTH_PRESENT_NO_QR: 'Both checked in without verifying the exchange',
 };
+
+function MeetupQr({ value }: { value: string }) {
+  const [image, setImage] = useState<{ value: string; url: string }>();
+  const [failedValue, setFailedValue] = useState<string>();
+
+  useEffect(() => {
+    let current = true;
+    void import('qrcode').then(({ toDataURL }) => toDataURL(value, { width: 188, margin: 2 }))
+      .then(url => { if (current) setImage({ value, url }); })
+      .catch(() => { if (current) setFailedValue(value); });
+    return () => { current = false; };
+  }, [value]);
+
+  if (failedValue === value) return <p role="status">The QR could not render. Copy the meetup code instead.</p>;
+  return image?.value === value
+    ? <img src={image.url} width={188} height={188} alt="Your meetup QR code" />
+    : <p role="status">Preparing meetup QR…</p>;
+}
 
 function Scanner({ onScan, onError }: { onScan: (text: string) => void; onError: (text: string) => void }) {
   useEffect(() => {
@@ -174,7 +191,7 @@ export function LockedMeetup({ actor }: { actor: string }) {
             <button className="button secondary" disabled={!open} onClick={() => setShowScanner(value => !value)}>{showScanner ? 'Close camera' : 'Scan partner QR'}</button>
           </div>
           {showQr && qr && <div className="form-stack">
-            <QRCodeSVG value={JSON.stringify(qr.payload)} size={188} marginSize={2} title="Your meetup QR code" />
+            <MeetupQr value={JSON.stringify(qr.payload)} />
             <button className="text-button" onClick={() => void navigator.clipboard.writeText(JSON.stringify(qr.payload)).then(
               () => setNotice('Meetup code copied.'), () => setError('Could not copy the meetup code.'),
             )}>Copy meetup code</button>
