@@ -23,11 +23,13 @@ export const spotSchema = z.object({
   spotLat: z.number().min(-90).max(90),
   spotLng: z.number().min(-180).max(180),
 });
-export const proposalInput = z.object({
-  type: z.literal('SWAP_PROPOSAL'),
-  proposal: spotSchema.extend({ meetupTime: z.iso.datetime({ offset: true }) }).strict(),
-}).strict();
-export const lockInput = z.object({ proposalId: z.string().uuid(), demoMode: z.boolean().optional() }).strict();
+const meetupRevision = z.object({ revision: z.number().int().nonnegative() }).strict();
+export const meetupEditInput = meetupRevision.extend({
+  spot: spotSchema.extend({ spotName: z.string().trim().min(1).max(500), spotAddress: z.string().trim().min(1).max(1000) }).strict().optional(),
+  meetupTime: z.iso.datetime({ offset: true }).optional(),
+  demoMode: z.boolean().optional(),
+});
+export const meetupConfirmInput = meetupRevision;
 
 export const presenceInput = z.object({
   lat: z.number().min(-90).max(90),

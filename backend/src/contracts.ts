@@ -23,10 +23,19 @@ export type Match = {
   createdAt: string;
   icebreaker: string;
   activeProposalMessageId?: string;
+  meetup?: MeetupDraft;
 };
 export type ChatMessage = { id: string; senderId: string; body: string; createdAt: string };
 
 export type Spot = { spotName: string; spotAddress: string; spotLat: number; spotLng: number };
+export type MeetupDraft = Spot & {
+  meetupTime: string | null;
+  revision: number;
+  userAConfirmed: boolean;
+  userBConfirmed: boolean;
+  demoMode: boolean;
+};
+export type MeetupState = { draft: MeetupDraft; lockId?: string };
 export type Proposal = Spot & { proposalId: string; meetupTime: string; status: 'PROPOSED' | 'ACCEPTED' | 'SUPERSEDED' };
 export type ProposalMessage = Omit<ChatMessage, 'body'> & { type: 'SWAP_PROPOSAL'; proposalPayload: Proposal };
 export type ThreadMessage = ChatMessage | ProposalMessage;

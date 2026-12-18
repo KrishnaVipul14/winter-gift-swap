@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
-import type { BudgetTier, Card, ChatMessage, LockView, Match, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
+import type { BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
 import { evaluate, evaluationTime, reputationEffect, trustSettings } from './trust';
 
@@ -182,23 +182,6 @@ export function isConditional(error: unknown) {
   return error instanceof Error && error.name === 'ConditionalCheckFailedException';
 }
 
-export async function saveProposal(match: Match, message: ProposalMessage) {
-  const pk = matchKey(match.matchId);
-  const previous = match.activeProposalMessageId;
-  await db.send(new TransactWriteCommand({ TransactItems: [
-    { Update: { TableName: table(), Key: { PK: pk, SK: 'META' }, UpdateExpression: 'SET activeProposalMessageId = :next',
-      ConditionExpression: previous ? '#status = :chat AND activeProposalMessageId = :previous' : '#status = :chat AND attribute_not_exists(activeProposalMessageId)',
-      ExpressionAttributeNames: { '#status': 'status' },
-      ExpressionAttributeValues: { ':chat': 'CHATTING', ':next': message.id, ...(previous && { ':previous': previous }) },
-    } },
-    { Put: { TableName: table(), Item: { PK: pk, SK: 'MSG#' + message.id, ...message } } },
-    ...(previous ? [{ Update: { TableName: table(), Key: { PK: pk, SK: 'MSG#' + previous },
-      UpdateExpression: 'SET proposalPayload.#status = :superseded', ConditionExpression: 'proposalPayload.#status = :proposed',
-      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':superseded': 'SUPERSEDED', ':proposed': 'PROPOSED' },
-    } }] : []),
-  ] }));
-}
-
 export type LockRecord = LockView & {
   matchId: string;
   userA: string;
@@ -231,55 +214,81 @@ export async function lockForParticipant(id: string, actor: string) {
   return lock && (lock.userA === actor || lock.userB === actor) ? lockView(lock) : undefined;
 }
 
-export async function acceptProposal(match: Match, actor: string, proposalId: string, demoMode: boolean) {
-  const pk = matchKey(match.matchId);
-  if (!match.activeProposalMessageId) return undefined;
-  const proposalKey = { PK: pk, SK: 'MSG#' + match.activeProposalMessageId };
-  const message = await get(proposalKey.PK, proposalKey.SK) as ProposalMessage | undefined;
-  if (!message || message.senderId === actor || message.proposalPayload.proposalId !== proposalId) return undefined;
-  if (match.activeLockId) {
-    const existing = await getLock(match.activeLockId);
-    return existing?.proposalId === proposalId ? lockView(existing) : undefined;
+export async function meetupDraft(match: Match, campus: Spot): Promise<MeetupDraft> {
+  if (match.meetup) return match.meetup;
+  const message = match.activeProposalMessageId
+    ? await get(matchKey(match.matchId), 'MSG#' + match.activeProposalMessageId) as ProposalMessage | undefined
+    : undefined;
+  const proposal = message?.proposalPayload;
+  const { spotName, spotAddress, spotLat, spotLng } = proposal ?? campus;
+  return {
+    spotName, spotAddress, spotLat, spotLng, meetupTime: proposal?.meetupTime ?? null,
+    revision: 0, userAConfirmed: false, userBConfirmed: false, demoMode: false,
+  };
+}
+
+function meetupUpdate(match: Match, next: MeetupDraft, lockId?: string, peerConfirmation?: keyof MeetupDraft) {
+  const names: Record<string, string> = { '#status': 'status' };
+  const values: Record<string, unknown> = { ':chat': 'CHATTING', ':next': next };
+  let condition = '#status = :chat AND ';
+  if (match.meetup) {
+    condition += 'meetup.revision = :revision';
+    values[':revision'] = match.meetup.revision;
+    if (peerConfirmation) {
+      condition += ' AND meetup.#peer = :peerConfirmed';
+      names['#peer'] = peerConfirmation;
+      values[':peerConfirmed'] = match.meetup[peerConfirmation];
+    }
+  } else {
+    condition += 'attribute_not_exists(meetup)';
+  }
+  return {
+    TableName: table(), Key: { PK: matchKey(match.matchId), SK: 'META' },
+    UpdateExpression: lockId ? 'SET meetup = :next, #status = :locked, activeLockId = :lockId' : 'SET meetup = :next',
+    ConditionExpression: condition, ExpressionAttributeNames: names,
+    ExpressionAttributeValues: { ...values, ...(lockId && { ':locked': 'LOCKED', ':lockId': lockId }) },
+  };
+}
+
+export async function editMeetup(match: Match, draft: MeetupDraft, changes: Partial<Spot & Pick<MeetupDraft, 'meetupTime' | 'demoMode'>>) {
+  const updated = { ...draft, ...changes };
+  if (Object.entries(changes).every(([key, value]) => draft[key as keyof MeetupDraft] === value)) return draft;
+  updated.revision++;
+  updated.userAConfirmed = false;
+  updated.userBConfirmed = false;
+  await db.send(new UpdateCommand(meetupUpdate(match, updated)));
+  return updated;
+}
+
+export async function confirmMeetup(match: Match, draft: MeetupDraft, actor: string) {
+  const own = actor === match.userA ? 'userAConfirmed' : 'userBConfirmed';
+  const peer = actor === match.userA ? 'userBConfirmed' : 'userAConfirmed';
+  const next = { ...draft, [own]: true };
+  if (draft[own]) return { draft };
+  if (!draft[peer]) {
+    await db.send(new UpdateCommand(meetupUpdate(match, next, undefined, peer)));
+    return { draft: next };
   }
 
-  const { meetupTime, spotName, spotAddress, spotLat, spotLng, status } = message.proposalPayload;
-  if (status !== 'PROPOSED' || Date.parse(meetupTime) <= Date.now()) return undefined;
+  const { meetupTime, spotName, spotAddress, spotLat, spotLng, demoMode } = draft;
+  if (!meetupTime) throw new Error('A meetup time is required');
   const lockId = randomUUID();
   const { userA, userB, matchId } = match;
-  const evaluateAt = evaluationTime(meetupTime, demoMode);
   const lock: LockRecord = {
-    lockId, matchId, userA, userB, proposalId, spotName, spotAddress, spotLat, spotLng, meetupTime, evaluateAt, demoMode,
-    status: 'LOCKED', userACheckedIn: false, userBCheckedIn: false, qrVerified: false, checkInRadiusMeters: trustSettings.radiusMeters,
+    lockId, matchId, userA, userB, proposalId: lockId, spotName, spotAddress, spotLat, spotLng, meetupTime,
+    evaluateAt: evaluationTime(meetupTime, demoMode), demoMode, status: 'LOCKED',
+    userACheckedIn: false, userBCheckedIn: false, qrVerified: false, checkInRadiusMeters: trustSettings.radiusMeters,
     hmacSecret: randomBytes(32).toString('hex'),
   };
-  try {
-    await db.send(new TransactWriteCommand({ TransactItems: [
-      { Put: { TableName: table(), Item: { PK: 'LOCK#' + lockId, SK: 'META', ...lock }, ConditionExpression: 'attribute_not_exists(PK)' } },
-      { Update: { TableName: table(), Key: { PK: pk, SK: 'META' },
-        UpdateExpression: 'SET #status = :locked, activeLockId = :lockId',
-        ConditionExpression: '#status = :chat AND activeProposalMessageId = :proposal',
-        ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: { ':locked': 'LOCKED', ':chat': 'CHATTING', ':lockId': lockId, ':proposal': match.activeProposalMessageId },
-      } },
-      { Update: { TableName: table(), Key: proposalKey, UpdateExpression: 'SET proposalPayload.#status = :accepted',
-        ConditionExpression: 'proposalPayload.#status = :proposed', ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: { ':accepted': 'ACCEPTED', ':proposed': 'PROPOSED' },
-      } },
-      ...[userA, userB].map(id => ({ Update: { TableName: table(), Key: { PK: user(id), SK: pk },
-        UpdateExpression: 'SET #status = :locked', ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: { ':locked': 'LOCKED' },
-      } })),
-    ] }));
-    return lockView(lock);
-  } catch (error) {
-    if (!(error instanceof Error) || error.name !== 'TransactionCanceledException') throw error;
-    const current = await getMatch(matchId);
-    if (current?.activeLockId) {
-      const existing = await getLock(current.activeLockId);
-      if (existing?.proposalId === proposalId) return lockView(existing);
-    }
-    return undefined;
-  }
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { Put: { TableName: table(), Item: { PK: 'LOCK#' + lockId, SK: 'META', ...lock }, ConditionExpression: 'attribute_not_exists(PK)' } },
+    { Update: meetupUpdate(match, next, lockId, peer) },
+    ...[userA, userB].map(id => ({ Update: { TableName: table(), Key: { PK: user(id), SK: matchKey(matchId) },
+      UpdateExpression: 'SET #status = :locked', ExpressionAttributeNames: { '#status': 'status' },
+      ExpressionAttributeValues: { ':locked': 'LOCKED' },
+    } })),
+  ] }));
+  return { draft: next, lockId };
 }
 
 export async function saveExecution(lock: LockRecord, executionArn: string) {

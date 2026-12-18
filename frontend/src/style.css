@@ -124,3 +124,11 @@ textarea { min-height: 80px; resize: vertical; }
 @media (max-width: 680px) {
   .guide-view { grid-template-columns: minmax(0, 1fr); max-width: 440px; margin-inline: auto; }
 }
+
+.meetup-map {
+  width: 100%;
+  height: clamp(240px, 48vh, 390px);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #e7e9e1;
+}

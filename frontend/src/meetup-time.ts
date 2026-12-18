@@ -10,7 +10,8 @@ const inputFormatter = new Intl.DateTimeFormat('sv-SE', {
 });
 
 export const displayMeetupTime = (date: string) => formatter.format(new Date(date)) + ' IST';
-export const earliestMeetupTime = () => inputFormatter.format(new Date()).replace(' ', 'T');
+export const meetupTimeInput = (date: Date) => inputFormatter.format(date).replace(' ', 'T');
+export const earliestMeetupTime = () => meetupTimeInput(new Date());
 
 export function verifiedMeetupTime(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
