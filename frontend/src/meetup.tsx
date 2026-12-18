@@ -22,7 +22,12 @@ function MeetupQr({ value }: { value: string }) {
 
   useEffect(() => {
     let current = true;
-    void import('qrcode').then(({ toDataURL }) => toDataURL(value, { width: 188, margin: 2 }))
+    void import('./vendor/qr-encoder.mjs').then(({ default: createQr }) => {
+      const qr = createQr(0, 'M');
+      qr.addData(value);
+      qr.make();
+      return qr.createDataURL(4, 16);
+    })
       .then(url => { if (current) setImage({ value, url }); })
       .catch(() => { if (current) setFailedValue(value); });
     return () => { current = false; };
