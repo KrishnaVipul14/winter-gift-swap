@@ -14,7 +14,8 @@ export const taggingSchema = z.object({
   surprise_gift_ideas: z.array(z.string().trim().min(1).max(120)).length(3),
 }).strict();
 
-export const userId = z.string().uuid();
+// Cognito subjects use UUID-shaped hex strings without guaranteed RFC version or variant bits.
+export const userId = z.string().guid();
 export const swipeInput = z.object({ targetId: userId, direction: z.enum(['RIGHT', 'LEFT']) }).strict();
 export const messageInput = z.object({ type: z.literal('TEXT'), body: z.string().trim().min(1).max(1000) }).strict();
 export const spotSchema = z.object({

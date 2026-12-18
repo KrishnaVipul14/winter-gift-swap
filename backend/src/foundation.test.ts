@@ -56,7 +56,12 @@ test('health is public while profile requires verified claims and rejects visito
   assert.equal((await invoke('GET /health') as { statusCode: number }).statusCode, 200);
   assert.equal((await invoke('GET /profile') as { statusCode: number }).statusCode, 401);
   const claims = { sub: '1a550d56-9302-4626-91fc-9d32f9994277', email: 'student@campus.ac.in', email_verified: true };
-  const response = await invoke('PUT /profile', claims, 17) as { statusCode: number; body: string };
-  assert.equal(response.statusCode, 403);
-  assert.equal(JSON.parse(response.body).error.code, 'UNDER_AGE');
+  const cognitoClaims = { ...claims, sub: '197e34f8-a0a1-7004-43ff-98fa5e2a412d' };
+  for (const verifiedClaims of [claims, cognitoClaims]) {
+    const response = await invoke('PUT /profile', verifiedClaims, 17) as { statusCode: number; body: string };
+    assert.equal(response.statusCode, 403);
+    assert.equal(JSON.parse(response.body).error.code, 'UNDER_AGE');
+  }
+  assert.equal((await invoke('GET /profile', { ...cognitoClaims, email_verified: false }) as { statusCode: number }).statusCode, 401);
+  assert.equal((await invoke('GET /profile', { ...claims, sub: 'invalid-subject' }) as { statusCode: number }).statusCode, 401);
 });
