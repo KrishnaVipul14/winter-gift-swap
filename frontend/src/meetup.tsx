@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import { QRCodeSVG } from 'giftfold-qr';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
 import { MeetupMap } from './meetup-map';
