@@ -1,0 +1,9 @@
+{
+  "name": "winter-gift-swap",
+  "deploy": {
+    "install": "npm ci --prefix frontend",
+    "build": "npm --prefix frontend run build",
+    "output_directory": "frontend/dist"
+  },
+  "spa_fallback": "/index.html"
+}

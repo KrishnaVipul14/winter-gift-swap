@@ -4,14 +4,14 @@ frontend:
     preBuild:
       commands:
         - nvm use 24
-        - corepack pnpm install --frozen-lockfile
+        - npm ci --prefix frontend
     build:
       commands:
-        - corepack pnpm --filter giftfold-web build
+        - npm --prefix frontend run build
   artifacts:
     baseDirectory: frontend/dist
     files:
       - '**/*'
   cache:
     paths:
-      - node_modules/**/*
+      - frontend/node_modules/**/*
