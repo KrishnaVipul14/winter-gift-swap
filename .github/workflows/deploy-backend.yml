@@ -1,0 +1,49 @@
+name: Deploy backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-frostswap
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '11.29.1'
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter giftfold-backend check
+      - run: pnpm --filter giftfold-backend test
+      - run: pnpm --filter giftfold-backend build
+
+      - uses: aws-actions/setup-sam@v3
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Deploy SAM stack
+        working-directory: backend
+        env:
+          FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+        run: |
+          : "${FRONTEND_ORIGIN:?Set the FRONTEND_ORIGIN GitHub variable}"
+          sam deploy --template-file template.yaml \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "FrontendOrigin=$FRONTEND_ORIGIN"
