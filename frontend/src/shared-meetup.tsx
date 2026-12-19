@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { CalendarClock, Check, MapPin } from 'lucide-react';
 import type { Match, MeetupDraft, MeetupState, Spot } from '../../backend/src/contracts';
@@ -83,7 +84,7 @@ export function SharedMeetup({ actor, match, state, apply, onLater }: {
         <label>Search near BIT Patna
           <input value={query} maxLength={200} onChange={event => setQuery(event.target.value)} placeholder="Place, address, or category" />
         </label>
-        <button className="button secondary" disabled={searching || !query.trim()}>{searching ? 'Searching…' : 'Search places'}</button>
+        <button className="button secondary" aria-label={searching ? 'Searching places' : 'Search places'} title="Search places" disabled={searching || !query.trim()}><Search size={18} aria-hidden="true" /></button>
       </form>
       {searchError && <div>
         <p role="alert" className="error">{searchError}</p>
