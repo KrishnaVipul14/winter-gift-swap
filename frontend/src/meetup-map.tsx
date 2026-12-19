@@ -14,6 +14,7 @@ export function MeetupMap({ spot, onPin }: { spot: Spot; onPin?: (spot: Spot) =>
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap>();
   const marker = useRef<Marker>();
+  const dragging = useRef(false);
   const latest = useRef({ spot, onPin });
   const [fallback, setFallback] = useState(!style);
   const [loaded, setLoaded] = useState(false);
@@ -33,12 +34,14 @@ export function MeetupMap({ spot, onPin }: { spot: Spot; onPin?: (spot: Spot) =>
     try {
       instance = new MapLibreMap({ container: container.current, style, center: position(latest.current.spot), zoom: 15 });
       map.current = instance;
-      const pin = new Marker({ color: '#173b30' })
+      const pin = new Marker({ color: '#173b30', draggable: Boolean(latest.current.onPin) })
         .setLngLat(position(latest.current.spot)).addTo(instance);
       pin.getElement().setAttribute('aria-label', 'Meetup pin');
       pin.getElement().addEventListener('click', event => event.stopPropagation());
       marker.current = pin;
+      pin.on('dragstart', () => { dragging.current = true; });
       pin.on('dragend', () => {
+        dragging.current = false;
         const { lng, lat } = pin.getLngLat();
         pin.setLngLat(position(latest.current.spot));
         move(lng, lat);
@@ -61,6 +64,7 @@ export function MeetupMap({ spot, onPin }: { spot: Spot; onPin?: (spot: Spot) =>
   }, [fallback]);
 
   useEffect(() => {
+    if (dragging.current) return;
     marker.current?.setLngLat([spot.spotLng, spot.spotLat]);
     map.current?.jumpTo({ center: [spot.spotLng, spot.spotLat] });
   }, [spot.spotLat, spot.spotLng]);
