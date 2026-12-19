@@ -4,28 +4,21 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "pnpm --filter giftfold-web run dev",
-    "build": "pnpm --filter giftfold-web --filter giftfold-backend run build",
-    "check": "pnpm --filter giftfold-web --filter giftfold-backend run check",
-    "test": "pnpm --filter giftfold-backend run test",
-    "seed": "pnpm --filter giftfold-backend run seed",
-    "dev:frontend": "pnpm --filter giftfold-web run dev",
-    "build:frontend": "pnpm --filter giftfold-web run build",
-    "check:frontend": "pnpm --filter giftfold-web run check",
-    "build:backend": "pnpm --filter giftfold-backend run build",
-    "check:backend": "pnpm --filter giftfold-backend run check",
-    "test:backend": "pnpm --filter giftfold-backend run test",
-    "seed:backend": "pnpm --filter giftfold-backend run seed"
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "check": "npm --prefix backend run check && npm --prefix frontend run check",
+    "test": "npm --prefix backend run test",
+    "seed": "npm --prefix backend run seed",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:frontend": "npm --prefix frontend run build",
+    "check:frontend": "npm --prefix frontend run check",
+    "build:backend": "npm --prefix backend run build",
+    "check:backend": "npm --prefix backend run check",
+    "test:backend": "npm --prefix backend run test",
+    "seed:backend": "npm --prefix backend run seed"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "^11.5.2",
-      "onFail": "download"
-    }
-  },
   "type": "module"
 }
