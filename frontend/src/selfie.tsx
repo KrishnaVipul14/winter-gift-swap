@@ -74,7 +74,7 @@ export function PrivateSelfie({ onContinue, returnToMeetup }: { onContinue: () =
   }
 
   const preview = localPreview ?? url;
-  return <section className="content-card frost-form form-stack">
+  return <section className="content-card frost-form form-stack private-selfie">
     <div className="selfie-frame"><Camera size={36} aria-hidden="true" /></div>
     <h1>Save a private keepsake?</h1>
     <p className="privacy-label"><LockKeyhole size={16} aria-hidden="true" /> Optional. Your selfie is visible only to you.</p>

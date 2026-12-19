@@ -666,6 +666,10 @@ input:focus, select:focus, textarea:focus {
 .confirmation-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); list-style: none; padding: 0; margin: 0; gap: .4rem; }
 .confirmation-status li { display: flex; align-items: center; gap: .35rem; border: var(--border-thin); border-radius: 10px; padding: .45rem .6rem; font-size: .86rem; background: var(--bg-2); }
 .selfie-frame { display: grid; place-items: center; min-height: 125px; border: 2px dashed #1A0A00; border-radius: 14px; background: var(--bg-2); }
+.private-selfie { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.private-selfie > *, .private-selfie label { min-width: 0; overflow-wrap: anywhere; }
+.private-selfie input[type='file'] { max-width: 100%; overflow: hidden; }
+.selfie-preview { display: block; width: 100%; max-width: 100%; height: auto; max-height: min(50dvh, 400px); object-fit: contain; border-radius: 14px; }
 .guide-view { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); align-items: start; gap: clamp(1.4rem, 6vw, 3.5rem); }
 .guide-copy h1 { font-size: clamp(2.1rem, 4.5vw, 3.4rem); margin: .35rem 0 .75rem; }
 .guide-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
