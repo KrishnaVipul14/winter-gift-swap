@@ -156,6 +156,16 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
       }
 
       const ended = await fixture();
+      const detailsRoute = '/profile/details';
+      const blank = await call(ended.userA, `GET ${detailsRoute}`);
+      assert.equal(blank.body.displayName, '');
+      const details = { displayName: 'Campus Swapper', age: 22, interests: 'Board games' };
+      assert.equal((await call(ended.userA, `PATCH ${detailsRoute}`, undefined, details)).status, 200);
+      assert.deepEqual((await call(ended.userA, `GET ${detailsRoute}`)).body, details);
+      assert.equal((await call(ended.userB, `GET ${detailsRoute}`)).body.displayName, '');
+      assert.equal('displayName' in (await call(ended.userA, 'GET /profile')).body, false);
+      assert.equal((await call(ended.userA, `PATCH ${detailsRoute}`, undefined, { ...details, displayName: 'Updated Name' })).status, 200);
+      assert.equal((await store.getProfile(ended.userA))?.displayName, 'Updated Name');
       const unmatch = 'POST /matches/{id}/unmatch';
       assert.equal((await call(ended.userA, unmatch, ended.matchId, {})).status, 200);
       assert.equal((await store.getMatch(ended.matchId))?.status, 'UNMATCHED');

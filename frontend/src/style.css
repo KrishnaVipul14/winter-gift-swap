@@ -720,3 +720,14 @@ input:focus, select:focus, textarea:focus {
 }
 
 .wishlist-page .profile-columns > .frost-form { margin: 0; min-width: 0; }
+
+.details-dialog {
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.6rem);
+  overflow: auto;
+}
+.details-dialog::backdrop { background: rgb(26 10 0 / .58); }
+.personal-details-summary { display: grid; gap: .65rem; margin: 0; }
+.personal-details-summary dt { color: var(--muted); font-size: .85rem; }
+.personal-details-summary dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
