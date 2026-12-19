@@ -58,3 +58,11 @@ export const reportInput = z.object({
   reportedUserId: userId, matchId: z.string().optional(), reason: z.enum(reportReasons),
   details: z.string().trim().max(500).optional(),
 }).strict();
+
+export const meetupReviewInput = z.object({
+  punctuality: z.number().int().min(0).max(3),
+  communication: z.number().int().min(0).max(3),
+  respect: z.number().int().min(0).max(3),
+  energy: z.number().int().min(0).max(3),
+  rating: z.number().int().min(1).max(5),
+}).strict();

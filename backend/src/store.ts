@@ -1,8 +1,11 @@
+import { faceVerified } from './face-verification';
 import type { VibeInput, VibeFeatures } from './contracts';
 import { complete, compare, explanations } from './vibe';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
+import { summarizeReviews, type StoredReview } from './review-summary';
+import type { MeetupReview } from './contracts';
 import { budgetGroup, compatibleBudgets } from './contracts';
 import type { ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
@@ -94,11 +97,13 @@ export async function deck(profile: StoredProfile, limit: number) {
     if (item.otherUserId) excluded.add(item.otherUserId);
     if (typeof item.SK === 'string' && /^(SWIPE|BLOCK|BLOCKEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
   }
-  return (candidates as StoredProfile[])
-    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier))
+  const eligible = (candidates as StoredProfile[])
+    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier));
+  const checks = await Promise.all(eligible.map(candidate => faceVerified(candidate.userId, candidate.email)));
+  const selected = eligible.filter((_, index) => checks[index])
     .sort((a, b) => compare(a, b, profile))
-    .slice(0, limit)
-    .map(candidate => ({ ...card(candidate), sharedInterests: explanations(profile, candidate) }));
+    .slice(0, limit);
+  return Promise.all(selected.map(async candidate => ({ ...card(candidate), sharedInterests: explanations(profile, candidate), reviewSummary: await reviewSummary(candidate.userId) })));
 }
 
 export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT') {
@@ -480,4 +485,50 @@ export async function reportUser(reporterId: string, report: { reportedUserId: s
     createdAt: new Date().toISOString(), status: 'OPEN',
   } }));
   return reportId;
+}
+
+export function reviewEligible(lock: LockRecord) {
+  return lock.status !== 'CANCELLED' && (lock.qrVerified || lock.outcome === 'VERIFIED_SWAP' || lock.outcome === 'BOTH_PRESENT_NO_QR');
+}
+
+export async function reviewSummary(target: string) {
+  return summarizeReviews(await userItems(target, 'REVIEW#') as StoredReview[]);
+}
+
+export async function meetupReview(lock: LockRecord, actor: string) {
+  const peer = actor === lock.userA ? lock.userB : lock.userA;
+  const row = await get(user(peer), 'REVIEW#' + lock.lockId + '#' + actor);
+  return { review: row ? { punctuality: row.punctuality, communication: row.communication, respect: row.respect, energy: row.energy, rating: row.rating } : null,
+    summary: await reviewSummary(peer) };
+}
+
+export async function saveMeetupReview(lock: LockRecord, actor: string, review: MeetupReview) {
+  const peer = actor === lock.userA ? lock.userB : lock.userA;
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { ConditionCheck: { TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
+      ConditionExpression: '#status <> :cancelled AND (qrVerified = :yes OR outcome = :verified OR outcome = :both)',
+      ExpressionAttributeNames: { '#status': 'status' },
+      ExpressionAttributeValues: { ':cancelled': 'CANCELLED', ':yes': true, ':verified': 'VERIFIED_SWAP', ':both': 'BOTH_PRESENT_NO_QR' } } },
+    { ConditionCheck: { TableName: table(), Key: { PK: matchKey(lock.matchId), SK: 'META' },
+      ConditionExpression: '#status <> :blocked AND #status <> :unmatched',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':unmatched': 'UNMATCHED' } } },
+    { Put: { TableName: table(), Item: { PK: user(peer), SK: 'REVIEW#' + lock.lockId + '#' + actor,
+      ...review, reviewerId: actor, lockId: lock.lockId, createdAt: new Date().toISOString() },
+      ConditionExpression: 'attribute_not_exists(PK)' } },
+  ] }));
+}
+
+export async function repeatMeetup(match: Match, lock: LockRecord) {
+  const draft: MeetupDraft = { spotName: lock.spotName, spotAddress: lock.spotAddress, spotLat: lock.spotLat, spotLng: lock.spotLng,
+    meetupTime: null, revision: (match.meetup?.revision ?? 0) + 1, userAConfirmed: false, userBConfirmed: false, demoMode: lock.demoMode };
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { Update: { TableName: table(), Key: { PK: matchKey(match.matchId), SK: 'META' },
+      UpdateExpression: 'SET #status = :chat, meetup = :draft REMOVE activeLockId, activeProposalMessageId',
+      ConditionExpression: '#status = :completed AND activeLockId = :lock',
+      ExpressionAttributeNames: { '#status': 'status' },
+      ExpressionAttributeValues: { ':chat': 'CHATTING', ':draft': draft, ':completed': 'COMPLETED', ':lock': lock.lockId } } },
+    ...[match.userA, match.userB].map(id => ({ Update: { TableName: table(), Key: { PK: user(id), SK: matchKey(match.matchId) },
+      UpdateExpression: 'SET #status = :chat', ConditionExpression: '#status = :completed',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':chat': 'CHATTING', ':completed': 'COMPLETED' } } })),
+  ] }));
 }

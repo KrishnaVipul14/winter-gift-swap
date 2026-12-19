@@ -22,7 +22,7 @@ export type Profile = {
   verifiedSwaps: number;
   aiFallback: boolean;
 };
-export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[] };
+export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary };
 
 export type Match = {
   matchId: string;
@@ -68,3 +68,7 @@ export type LockView = Spot & {
 };
 
 export type Keepsakes = { photos: { uploaderId: string; url: string }[]; expiresInSec: number };
+
+export type MeetupReview = { punctuality: number; communication: number; respect: number; energy: number; rating: number };
+export type ReviewSummary = { count: number; averageRating: number; vibeTags: string[] };
+export type ReviewState = { review: MeetupReview | null; summary: ReviewSummary };

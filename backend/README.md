@@ -4,6 +4,20 @@ SAM provisions `FrostSwapTable` with the campus, budget, and reputation GSI, a C
 
 Profile tagging and chat icebreakers use OpenRouter. Failed generation uses deterministic categories, tags and suggestions. Discovery requires five behavioral answers and hobbies; private features rank eligible profiles before limiting. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counterproposal resets both confirmations. The meetup locks only after both partners confirm the same revision. The lock stores the agreed venue and time and starts a Standard Step Functions execution using a deterministic name.
 
+## Signup face check
+
+The custom signup form calls `POST /signup/face-check` with the campus email and a camera JPEG after explicit consent. The Python Lambda uses Amazon Rekognition DetectFaces and requires exactly one face with at least 95% confidence. Giftfold stores an email-bound proof for five minutes, and the Cognito pre-signup trigger consumes it once. Camera images and face attributes are excluded from database storage. DynamoDB TTL cleans up temporary proof and rate-limit records.
+
+The public endpoint has API Gateway throttling and ten-minute limits per email and hashed source IP. Face detection checks the image for a face. It does not establish identity, uniqueness, or liveness. Existing sign-ins continue through Cognito. Administrator-created demo accounts use the existing administrative flow.
+
+## Required face check for signed-in accounts
+
+The JWT-authorized `GET /account/face-check` reports whether the account has a permanent face-check record; `POST /account/face-check` consumes a short-lived, email-bound proof to save one. Signup consumes its proof transactionally while recording a marker that is migrated to the Cognito subject on the account's first authenticated check. Existing accounts without that marker are prompted to verify. Protected API routes enforce verification, and discovery excludes unchecked candidates before ranking and limiting results; swipe also rechecks its target. Health and account bootstrap/verification routes remain available to support startup. Face-check records store the verified email, timestamp, and method, never the camera image. Detection does not establish identity or liveness.
+
+Deploy the backend before the frontend so the account verification routes and enforcement are available. All existing accounts without a signup marker must complete the camera check after deployment.
+
+Deploy the SAM backend before releasing the signup frontend. The deployment includes the Python 3.13 runtime, DetectFaces permission, proof consumption permission, and TTL configuration. Run the Python checks with `python3 -m unittest discover -s src/face-check -p 'test_*.py'` from this directory. Verify camera permission, one-face success, no-face and multi-face rejection, proof expiration, and campus email confirmation on the HTTPS stage.
+
 ## Prepare a deployment
 
 1. Review the BIT Patna prototype venues in `src/spots.json`. Each entry has `spotName`, `spotAddress`, `spotLat`, and `spotLng`.
@@ -49,6 +63,14 @@ Set SAM parameters `DemoModeEnabled` and `AllowDemoBypass` only for the judge st
 ## Deployment verification
 
 From two separate browser sessions, verify Cognito email confirmation, fallback on OpenRouter failure, discovery, reciprocal swipes, private chat, counter-proposal, and same-revision confirmation from both partners. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.
+
+## Shared meetup keepsakes
+
+## Meetup reviews and repeat planning
+
+`GET /locks/{id}/review` and `POST /locks/{id}/review` require an authenticated participant and a verified exchange or an evaluated `BOTH_PRESENT_NO_QR` completion. The five responses cover punctuality, communication, respect, energy, and an overall 1–5 rating. A participant has one immutable review per lock; duplicate saves are idempotent. Review metadata is stored in DynamoDB under the recipient `USER` partition with sort key `REVIEW#<lockId>#<actorId>`. Community cards aggregate average rating and review count; computed energy uses each unique partner's latest review. Individual answers are not disclosed. Structured feedback is retained for future matching model improvements and does not currently alter AI training or existing ranking.
+
+`POST /locks/{id}/repeat` is available only after `VERIFIED_SWAP` or evaluated `BOTH_PRESENT_NO_QR` completion. It reopens the same match chat with a fresh meetup plan, resets venue and time confirmations, and requires both participants to confirm. Previous lock and review records remain intact. Deploy the backend to expose these review and repeat routes before releasing the frontend.
 
 ## Shared meetup keepsakes
 

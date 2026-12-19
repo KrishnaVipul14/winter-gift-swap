@@ -758,3 +758,44 @@ input:focus, select:focus, textarea:focus {
 .vibe-choice:hover span { border-color: var(--orange); }
 .vibe-choice input:checked + span { background: var(--orange); color: #1a0a00; box-shadow: inset 0 0 0 2px currentColor; }
 .vibe-choice input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.landing-signup { display: grid; align-content: center; justify-items: start; gap: 1rem; }
+.landing-signup h2 { font-size: clamp(1.4rem, 3vw, 2rem); }
+.landing-signup ul { margin: 0; padding-left: 1.2rem; line-height: 1.8; }
+.landing-signup .button { width: 100%; }
+.guide-steps { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; }
+.guide-steps button { border: var(--border-thin); border-radius: 10px; padding: .65rem .85rem; background: var(--paper); color: var(--ink); }
+.guide-steps button[aria-current='step'] { background: var(--purple-light); font-weight: 750; }
+.guide-practice { min-width: 0; overflow: hidden; border: var(--border-black); border-radius: 20px; background: var(--paper); box-shadow: var(--shadow-lg); }
+.guide-feedback { padding: .75rem 1rem; min-height: 4rem; }
+.guide-practice .swipe-actions { flex-wrap: wrap; }
+.guide-example { display: grid; gap: 1rem; min-height: 230px; align-content: center; }
+.guide-copy, .guide-example { min-width: 0; }
+.signup-face-check { min-width: 0; border: var(--border-thin); border-radius: 12px; padding: .85rem; }
+.signup-face-check p { font-size: .85rem; }
+.signup-face-check video { width: 100%; border-radius: 12px; transform: scaleX(-1); }
+
+.feed { display: block; }
+.wishlist-deck { position: relative; isolation: isolate; padding: 20px 14px 10px; }
+.deck-underlay { position: absolute; inset: 24px 14px 58px; border: var(--border-black); border-radius: 22px; padding: .8rem 1rem; color: var(--muted); pointer-events: none; }
+.deck-underlay-1 { background: var(--purple-light); transform: translateY(-9px) rotate(-2deg); z-index: -1; }
+.deck-underlay-2 { background: var(--orange-light); transform: translateY(-17px) rotate(2deg); z-index: -2; }
+.deck-underlay span { font-size: .8rem; }
+.deck-front { position: relative; }
+.swipe-surface { border: var(--border-black); border-radius: 22px; background: var(--paper); box-shadow: var(--shadow-lg); }
+.swipe-surface .swipe-card { border-radius: 20px 20px 0 0; }
+.swipe-surface .swipe-actions { border-radius: 0 0 20px 20px; }
+.deck-remaining { margin-bottom: 1.8rem; font-size: .85rem; color: var(--muted); }
+.deck-remaining ~ .deck-underlay { top: 65px; }
+.guide-practice.wishlist-deck { overflow: visible; background: transparent; border: none; box-shadow: none; }
+.deck-front .swipe-card { min-height: 350px; }
+.deck-front .swipe-actions { flex-wrap: wrap; }
+@media (min-width: 850px) {
+  .deck-view { max-width: 1120px; }
+  .wishlist-deck { margin: auto; max-width: 850px; }
+}
+
+.meetup-feedback { border-top: var(--border-thin); padding-top: 1rem; }
+.review-form fieldset { border: var(--border-thin); border-radius: 12px; padding: .8rem; display: grid; gap: .5rem; min-width: 0; }
+.review-form legend { font-weight: 700; }
+.community-summary { padding: .65rem .8rem; border-radius: 10px; background: var(--purple-light); font-size: .85rem; }

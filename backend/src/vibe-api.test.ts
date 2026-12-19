@@ -13,6 +13,8 @@ test('vibe lifecycle preserves edits, gates legacy users, ranks before limit and
     let conflict = false;
     let candidates: any[] = [];
     DynamoDBDocumentClient.prototype.send = (async (command: any) => {
+        if (command instanceof GetCommand && command.input.Key?.SK === 'FACE_VERIFICATION')
+            return { Item: command.input.Key.PK === 'USER#unverified' ? undefined : { email: profile.email, verifiedAt: '2026-01-01' } };
         if (command instanceof GetCommand)
             return { Item: profile };
         if (command instanceof PutCommand) {
@@ -43,7 +45,7 @@ test('vibe lifecycle preserves edits, gates legacy users, ranks before limit and
         assert.deepEqual(profile.vibeTags, tags);
         const best = { ...profile, userId: 'z', priorityBoost: false, repScore: 0 };
         const worse = { ...profile, userId: 'a', vibe: { ...vibe, answers: [5, 4, 3, 2, 1] }, features: deterministicFeatures(wishlist, { ...vibe, hobbies: ['Football'] }), priorityBoost: true, repScore: 999 };
-        candidates = [worse, best, { ...best, userId: id }, { ...best, userId: 'legacy', vibe: undefined }];
+        candidates = [{ ...best, userId: 'unverified', repScore: 1000 }, worse, best, { ...best, userId: id }, { ...best, userId: 'legacy', vibe: undefined }];
         const deck = JSON.parse((await invoke('GET /deck')).body);
         assert.equal(deck.length, 1);
         assert.equal(deck[0].userId, 'z');

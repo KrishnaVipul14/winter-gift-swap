@@ -6,8 +6,9 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 
 ## How Giftfold works
 
-- Create a campus account, add three or four wishlist gifts, and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets.
+- Create a campus account with a camera face check and campus email confirmation. Every signed-in production account, including legacy accounts, must complete the face check before using protected features. Then add three or four wishlist gifts and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets and face-checked accounts.
 - A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
+- After a verified exchange or a both-present completion without QR, participants can leave a five-question meetup review (punctuality, communication, respect, energy, and an overall 1–5 rating). Reviews are private; community cards show average rating and review count. Participants can also plan another meetup with the same match.
 - Use **Profile** to update your private name, age, and interests. Open **Wishlist** from Profile to edit gifts and budget. Vibe tags are generated from your wishlist and a short private vibe questionnaire; similarity ranking uses shared vibe, hobbies, and wishlist categories to order the deck.
 - Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.
 
@@ -58,3 +59,7 @@ New users can rehearse both gestures and learn how a mutual like, private DM, an
 [AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/)
 
 Inspired by *Secret Santa, Sorted* in the [Winter Hacks brief](https://www.wemakedevs.org/aws/winter). OpenAI Codex assisted with the implementation and local verification.
+
+## Development workflow
+
+After each completed task, a `gpt-6-luna` subagent reviews and updates README documentation for the full set of user-visible, configuration, and workflow changes, choosing the repository-root, frontend, or backend README as relevant. Documentation for unaffected areas does not need edits. The subagent then commits all task changes together. Keep updates concise and avoid gratuitous history. The user handles pushes.

@@ -17,7 +17,7 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
   card: Card; budget: string; focusOnMount?: boolean; onChoose: (direction: Direction, keyboard: boolean) => Promise<void>;
 }) {
   const instructions = useId();
-  const element = useRef<HTMLElement>(null);
+  const element = useRef<HTMLDivElement>(null);
   const like = useRef<HTMLSpanElement>(null);
   const pass = useRef<HTMLSpanElement>(null);
   const drag = useRef<Drag>();
@@ -29,7 +29,7 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (focusOnMount) element.current?.focus({ preventScroll: true });
+    if (focusOnMount) element.current?.querySelector<HTMLElement>('article')?.focus({ preventScroll: true });
     return () => {
       cancelAnimationFrame(frame.current);
       motion.current?.cancel();
@@ -124,9 +124,9 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
     else void animate(0, 0, 190);
   }
 
-  return <>
+  return <div ref={element} className="swipe-surface">
     <div className="deck-stack">
-      <article ref={element} className="swipe-card" tabIndex={0} aria-label="Wishlist card" aria-describedby={instructions}
+      <article className="swipe-card" tabIndex={0} aria-label="Wishlist card" aria-describedby={instructions}
         onPointerDown={begin} onPointerMove={move} onPointerUp={release}
         onPointerCancel={event => release(event, true)} onLostPointerCapture={event => release(event, true)}
         onKeyDown={event => {
@@ -144,6 +144,10 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
         })}</ul>
         {card.vibeTags.length > 0 && <div className="tag-list">{card.vibeTags.map((tag, index) => <span key={index}>{tag}</span>)}</div>}
         {card.sharedInterests?.map(text => <p key={text}>{text}</p>)}
+        {Boolean(card.reviewSummary?.count) && <div className="community-summary">
+          <strong>{card.reviewSummary!.averageRating}/5</strong> from {card.reviewSummary!.count} meetup {card.reviewSummary!.count === 1 ? 'partner' : 'partners'}
+          <p>Partners described the energy as {card.reviewSummary!.vibeTags.join(', ').toLowerCase()}.</p>
+        </div>}
         <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>
         <span ref={pass} className="gesture-stamp stamp-pass" aria-hidden="true">Pass</span>
         <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">Exchange</span>
@@ -155,5 +159,5 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
     </div>
     <p id={instructions} className="sr-only">Use left arrow to pass or right arrow to request an exchange.</p>
     {error && <p role="alert" className="error">{error}</p>}
-  </>;
+  </div>;
 }

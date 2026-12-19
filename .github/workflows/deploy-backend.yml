@@ -26,6 +26,10 @@ jobs:
       - run: npm --prefix backend test
       - run: npm --prefix backend run build
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
       - uses: aws-actions/setup-sam@v3
 
       - name: Build SAM artifacts

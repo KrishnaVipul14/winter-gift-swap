@@ -35,6 +35,8 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
     }));
     try {
       const call = async (actor: string, routeKey: string, id?: string, body?: unknown) => {
+        await doc.send(new PutCommand({ TableName: table, Item: { PK: 'USER#' + actor, SK: 'FACE_VERIFICATION',
+          email: actor + '@bit.ac.in', verifiedAt: new Date().toISOString() } }));
         const result = await handler({
           routeKey, pathParameters: id ? { id } : undefined, body: body === undefined ? undefined : JSON.stringify(body),
           requestContext: { authorizer: { jwt: { claims: { sub: actor, email: actor + '@bit.ac.in', email_verified: true } } } },

@@ -42,6 +42,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
       TableName: FrostSwapTable
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -81,6 +82,42 @@ Resources:
     Properties:
       CodeUri: dist/
       Handler: signup.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:DeleteItem, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+  FaceCheck:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.13
+      CodeUri: src/face-check/
+      Handler: index.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: rekognition:DetectFaces
+              Resource: '*'
+      Events:
+        Check:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /signup/face-check
+            Method: POST
+            Auth: { Authorizer: NONE }
+            RouteSettings:
+              ThrottlingBurstLimit: 5
+              ThrottlingRateLimit: 2
   Pool:
     Type: AWS::Cognito::UserPool
     Properties:
@@ -134,7 +171,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
               Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
@@ -171,6 +208,36 @@ Resources:
             ApiId: !Ref Api
             Path: /profile/vibe
             Method: PUT
+        GetMeetupReview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/review
+            Method: GET
+        SaveMeetupReview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/review
+            Method: POST
+        RepeatMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/repeat
+            Method: POST
+        GetAccountFaceCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/face-check
+            Method: GET
+        VerifyAccountFaceCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/face-check
+            Method: POST
         GetProfile:
           Type: HttpApi
           Properties:

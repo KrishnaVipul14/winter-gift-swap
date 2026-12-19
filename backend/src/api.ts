@@ -1,9 +1,10 @@
+import { faceVerified, verifyAccountFace } from './face-verification';
 import { complete } from './vibe';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
 import { icebreaker, generateVibe } from './ai';
-import { vibeEditInput, blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
+import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
 import { compatibleBudgets } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
@@ -35,6 +36,25 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
   }
   const id = actor.data;
   try {
+    if (event.routeKey === 'PUT /profile' && event.body && !event.isBase64Encoded && Buffer.byteLength(event.body) <= 8192) {
+      const input = profileInput.parse(JSON.parse(event.body));
+      if (input.age !== undefined && input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
+    }
+    const username = typeof claims?.['cognito:username'] === 'string' ? claims['cognito:username'] : undefined;
+    const verified = await faceVerified(id, identity.email, username);
+    if (event.routeKey === 'GET /account/face-check') return json(200, { verified, email: identity.email });
+    if (event.routeKey === 'POST /account/face-check') {
+      if (verified) return json(200, { verified: true, email: identity.email });
+      if (!event.body || event.isBase64Encoded || Buffer.byteLength(event.body) > 1024) return failure(400, 'INVALID_BODY', 'Send your face check result.');
+      const { token } = z.object({ token: z.string().uuid() }).strict().parse(JSON.parse(event.body));
+      try { await verifyAccountFace(id, identity.email, token); }
+      catch (cause) {
+        if (!(cause instanceof Error) || cause.name !== 'TransactionCanceledException') throw cause;
+        return failure(400, 'FACE_PROOF_INVALID', 'Face check expired. Check your face again.');
+      }
+      return json(200, { verified: true, email: identity.email });
+    }
+    if (!verified) return failure(403, 'FACE_CHECK_REQUIRED', 'Complete your camera face check to continue.');
     if (event.body && (event.isBase64Encoded || Buffer.byteLength(event.body) > 8192)) {
       return failure(400, 'INVALID_BODY', 'Send a JSON body of at most 8 KB.');
     }
@@ -106,7 +126,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const { targetId, direction } = swipeInput.parse(body);
         const target = await store.getProfile(targetId);
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
-            || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
+            || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
         if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'You already swiped on this wishlist.');
         if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });
         const [userA, userB] = [id, targetId].sort();
@@ -136,6 +156,33 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
           return failure(409, 'EXCHANGE_UNVERIFIED', 'Verify the exchange before uploading a keepsake.');
         }
         return json(200, await keepsakeUpload(lock.lockId, id));
+      }
+      case 'GET /locks/{id}/review':
+      case 'POST /locks/{id}/review':
+      case 'POST /locks/{id}/repeat': {
+        const lock = await store.getLock(event.pathParameters?.id ?? '');
+        if (!lock || (lock.userA !== id && lock.userB !== id)) return failure(403, 'FORBIDDEN', 'This meetup is available to its participants.');
+        const match = await store.getMatch(lock.matchId);
+        if (!match || store.matchClosed(match)) return failure(403, 'FORBIDDEN', 'This exchange is closed.');
+        if (event.routeKey.endsWith('/repeat')) {
+          if (lock.status === 'CANCELLED' || !lock.outcome || !['VERIFIED_SWAP', 'BOTH_PRESENT_NO_QR'].includes(lock.outcome)) {
+            return failure(409, 'MEETUP_INCOMPLETE', 'Complete this meetup before planning another.');
+          }
+          if (match.activeLockId !== lock.lockId) return json(200, { matchId: match.matchId });
+          await store.repeatMeetup(match, lock);
+          return json(200, { matchId: match.matchId });
+        }
+        if (!store.reviewEligible(lock)) return failure(409, 'MEETUP_INCOMPLETE', 'Complete the meetup before leaving feedback.');
+        if (event.routeKey.startsWith('POST')) {
+          const review = meetupReviewInput.parse(body);
+          try { await store.saveMeetupReview(lock, id, review); }
+          catch (cause) {
+            if (!(cause instanceof Error) || cause.name !== 'TransactionCanceledException') throw cause;
+            const saved = await store.meetupReview(lock, id);
+            if (!saved.review) return failure(409, 'REVIEW_CHANGED', 'The exchange changed. Reload and try again.');
+          }
+        }
+        return json(200, await store.meetupReview(lock, id));
       }
       case 'GET /locks/{id}': {
         const lock = await store.lockForParticipant(event.pathParameters?.id ?? '', id);

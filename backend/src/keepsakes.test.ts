@@ -16,8 +16,9 @@ test('keepsakes enforce membership, verification and caller ownership across com
   const b = '22222222-2222-4222-8222-222222222222';
   const outsider = '33333333-3333-4333-8333-333333333333';
   const lock = { lockId: 'meetup-one', userA: a, userB: b, status: 'LOCKED', qrVerified: false };
-  t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: { input: { Key: { PK: string } } }) => {
+  t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: { input: { Key: { PK: string; SK: string } } }) => {
     const pk = command.input.Key.PK;
+    if (command.input.Key.SK === 'FACE_VERIFICATION') return { Item: { email: pk.slice(5) + '@bit.ac.in', verifiedAt: '2026-01-01' } };
     return { Item: pk.startsWith('USER#') ? { userId: pk.slice(5), campus: 'bit.ac.in' } : lock };
   });
   const objects = new Set<string>();

@@ -22,6 +22,7 @@ import {
   swipeLocal,
   updateLocalBudget,
 } from './local-store';
+import { AccountFaceCheck } from './account-face-check';
 import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfilePage } from './profile';
@@ -205,19 +206,22 @@ function Landing() {
         </p>
         <div className="feature-pills">
           <span className="feature-pill pill-orange">✓ Photo-Free</span>
-          <span className="feature-pill pill-purple">✓ Campus Verified</span>
+          <span className="feature-pill pill-purple">✓ Campus email</span>
           <span className="feature-pill pill-green">✓ DM on Mutual Match</span>
           <span className="feature-pill pill-pink">✓ Public Meetup QR</span>
         </div>
       </div>
-      <div className="landing-art" aria-hidden="true">
-        <div className="gift-box">
-          <span className="gift-seal">
-            <Gift size={30} />
-          </span>
-          <span className="gift-box-tag">🎁 SWAP SEASON</span>
-        </div>
-      </div>
+      <aside className="landing-art landing-signup">
+        <div className="exchange-avatar"><Gift size={25} aria-hidden="true" /></div>
+        <h2>Your next thoughtful exchange starts here.</h2>
+        <ul>
+          <li>Share three gifts you’d love to receive.</li>
+          <li>Find a wishlist within your budget.</li>
+          <li>Chat and agree on a campus meetup.</li>
+        </ul>
+        <Link className="button primary" to="/signup">Join Giftfold <ArrowRight size={17} aria-hidden="true" /></Link>
+        <p>Already have an account? <Link to="/login">Sign in</Link></p>
+      </aside>
       <div className="actions landing-actions">
         <Link className="button primary" to="/signup">
           Create an account <ArrowRight size={17} aria-hidden="true" />
@@ -309,11 +313,16 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
         <span className="budget-chip">{budget}</span>
       </header>
       <div className="deck-interactions feed" ref={feed} tabIndex={-1}>
-        {cards?.map(card => (
-          <div key={card.userId} data-wishlist={card.userId}>
-            <SwipeCard card={card} budget={budget} onChoose={(direction, keyboard) => choose(card, direction, keyboard)} />
+        {cards && cards.length > 0 && <div className="wishlist-deck">
+          <p className="deck-remaining">{cards.length} {cards.length === 1 ? 'wishlist' : 'wishlists'} in your deck</p>
+          {cards.slice(1, 3).reverse().map((card, index, behind) => <div key={card.userId}
+            className={'deck-underlay deck-underlay-' + (behind.length - index)} aria-hidden="true">
+            <span>{card.wishlist[0]?.name ?? 'Campus wishlist'}</span>
+          </div>)}
+          <div className="deck-front" key={cards[0].userId} data-wishlist={cards[0].userId}>
+            <SwipeCard card={cards[0]} budget={budget} onChoose={(direction, keyboard) => choose(cards[0], direction, keyboard)} />
           </div>
-        ))}
+        </div>}
         {cards?.length === 0 && (
           <div className="comic-card deck-empty">
             <Gift size={28} aria-hidden="true" />
@@ -378,6 +387,7 @@ function App() {
   const location = useLocation();
   const legalPath = Object.hasOwn(legalPages, location.pathname) ? location.pathname as keyof typeof legalPages : undefined;
   const [actor, setActor] = useState<string>();
+  const [faceStatus, setFaceStatus] = useState<{ verified: boolean; email: string }>();
   const [profile, setProfile] = useState<Profile | null>();
   const [matchCount, setMatchCount] = useState(0);
   const [error, setError] = useState('');
@@ -408,6 +418,9 @@ function App() {
       const subject = session.tokens?.idToken?.payload.sub;
       if (!subject) return;
       setActor(subject);
+      const face = await api<{ verified: boolean; email: string }>('/account/face-check');
+      setFaceStatus(face);
+      if (!face.verified) return;
       try {
         setProfile(await api<Profile>('/profile'));
       } catch (cause) {
@@ -433,6 +446,7 @@ function App() {
         await signOut();
       }
       setActor(undefined);
+      setFaceStatus(undefined);
       setProfile(undefined);
       setMatchCount(0);
       navigate('/login');
@@ -512,6 +526,10 @@ function App() {
             <Route path="/preview" element={<GiftfoldGuide onComplete={() => navigate('/signup')} finishLabel="Create account & swap" />} />
             <Route path="*" element={<Navigate replace to="/" />} />
           </Routes>
+        ) : configured && !faceStatus ? (
+          <button className="button secondary" onClick={() => void load()}>Retry account verification</button>
+        ) : configured && faceStatus && !faceStatus.verified ? (
+          <AccountFaceCheck email={faceStatus.email} onComplete={load} />
         ) : (
           profile !== undefined && (
             <>
