@@ -29,6 +29,7 @@ import {
 import { displayMeetupTime, earliestMeetupTime, meetupTimeInput, verifiedMeetupTime } from './meetup-time';
 import { MeetupMap } from './meetup-map';
 import { SafetyActions } from './safety';
+import { RepeatMeetup } from './repeat-meetup';
 import { SharedMeetup } from './shared-meetup';
 
 const readError = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong. Try again.');
@@ -187,6 +188,7 @@ export function Matches() {
             </Link>
 
             <div className="match-footer">
+              {configured && match.status === 'COMPLETED' && match.activeLockId && <RepeatMeetup lockId={match.activeLockId} />}
               <Link className="button secondary compact-btn" to={'/chat/' + match.matchId + '/meetup'}>
                 <CalendarClock size={17} aria-hidden="true" /> Meetup
               </Link>
@@ -302,6 +304,7 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
   const [match, setMatch] = useState<MatchCard>();
   const [meetup, setMeetup] = useState<MeetupState>();
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [localEditing, setLocalEditing] = useState(false);
   const navigate = useNavigate();
@@ -352,7 +355,7 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
     }
     void refresh();
     return () => { request.abort(); clearTimeout(timer); };
-  }, [matchId]);
+  }, [matchId, attempt]);
 
   return <section className="comic-card thread-shell meetup-page">
     <header className="thread-header">
@@ -363,11 +366,17 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
     {!error && !loaded && <p role="status">Loading meetup…</p>}
     {loaded && !match && <p>This exchange is unavailable.</p>}
     {match && meetup && (lockId ? <>
-      <h2>Meetup confirmed</h2>
+      <h2>{match.status === 'COMPLETED' ? 'Meetup completed' : 'Meetup confirmed'}</h2>
+      {configured && match.status === 'COMPLETED' && <RepeatMeetup lockId={lockId} onStarted={() => {
+        setMeetup(undefined);
+        setMatch(undefined);
+        setLoaded(false);
+        setAttempt(value => value + 1);
+      }} />}
       <MeetupMap spot={meetup.draft} />
       <p>{meetup.draft.spotName}</p>
       {meetup.draft.meetupTime && <p>{displayMeetupTime(meetup.draft.meetupTime)}</p>}
-      <Link className="button primary" to={'/lock/' + lockId} state={{ meetupPath: chatPath + '/meetup' }}>View check-in</Link>
+      <Link className="button primary" to={'/lock/' + lockId} state={{ meetupPath: chatPath + '/meetup' }}>{match.status === 'COMPLETED' ? 'View completed meetup' : 'View check-in'}</Link>
     </> : configured ? (
       <SharedMeetup actor={actor} match={match} state={meetup} apply={applyMeetup} onLater={() => navigate(chatPath)} />
     ) : <>
@@ -542,6 +551,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         </Link>
       </header>
       {match && <div className="thread-tools">
+        {configured && match.status === 'COMPLETED' && match.activeLockId && <RepeatMeetup lockId={match.activeLockId} />}
           <button
             type="button"
             className="button secondary compact-btn"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, HeartHandshake, MapPin, ScanLine } from 'lucide-react';
 import type { Card } from '../../backend/src/contracts';
 import { SwipeCard } from './deck';
@@ -14,6 +14,8 @@ const practice: Card = {
 
 export function GiftfoldGuide({ onComplete, finishLabel }: { onComplete: () => void; finishLabel: string }) {
   const [step, setStep] = useState(0);
+  const currentStep = useRef(step);
+  currentStep.current = step;
   const [feedback, setFeedback] = useState('');
   const [practiceRound, setPracticeRound] = useState(0);
   function switchStep(next: number) { setStep(next); setFeedback(''); }
@@ -54,13 +56,18 @@ export function GiftfoldGuide({ onComplete, finishLabel }: { onComplete: () => v
       <div className="deck-underlay deck-underlay-1" aria-hidden="true"><span>Another campus wishlist</span></div>
       <div className="deck-front">
       <SwipeCard key={step + '-' + practiceRound} card={practice} budget="Practice card" focusOnMount={step === 1} onChoose={async direction => {
+        if (currentStep.current !== step) return;
         const expected = step === 0 ? 'LEFT' : 'RIGHT';
-        setFeedback(direction === expected ? (step === 0 ? 'Passed. You can move to the next step.' : 'Exchange requested. A mutual request opens a DM.')
-          : (step === 0 ? 'That requests an exchange. Try Pass to practice this step.' : 'That passes the wishlist. Try Request exchange.'));
+        if (direction === expected) {
+          switchStep(step + 1);
+          return;
+        }
+        setFeedback(step === 0 ? 'That requests an exchange. Swipe left or choose Pass to continue.'
+          : 'That passes the wishlist. Swipe right or choose Request exchange to continue.');
         setPracticeRound(current => current + 1);
       }} />
       </div>
-      <p className="guide-feedback" role="status">{feedback || 'Practice here, then choose Next when you’re ready.'}</p>
+      <p className="guide-feedback" role="status">{feedback || 'Follow the swipe direction above to move to the next step.'}</p>
     </div> : <aside className="content-card guide-example">
       {StepIcon && <StepIcon size={31} aria-hidden="true" />}
       {step === 2 ? <><h2>You matched</h2><p>“What would make a winter afternoon on campus more fun?”</p></>

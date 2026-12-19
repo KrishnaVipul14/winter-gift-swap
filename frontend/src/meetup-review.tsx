@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { RepeatMeetup } from './repeat-meetup';
 import type { MeetupReview, ReviewState } from '../../backend/src/contracts';
 import { api } from './api';
 
@@ -15,8 +15,6 @@ export function MeetupFeedback({ lockId, completed }: { lockId: string; complete
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const navigate = useNavigate();
   const path = '/locks/' + lockId;
   useEffect(() => {
     const request = new AbortController();
@@ -28,17 +26,6 @@ export function MeetupFeedback({ lockId, completed }: { lockId: string; complete
     return () => request.abort();
   }, [path, attempt]);
 
-  async function repeat() {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const result = await api<{ matchId: string }>(path + '/repeat', 'POST');
-      navigate('/chat/' + result.matchId + '/meetup');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not start another meetup.'); }
-    finally { setBusy(false); }
-  }
-
   return <section className="form-stack meetup-feedback">
     <h2>How was your meetup?</h2>
     <p>Share feedback about the exchange, or plan another with this partner.</p>
@@ -47,7 +34,7 @@ export function MeetupFeedback({ lockId, completed }: { lockId: string; complete
         : <button className="button primary" onClick={() => setOpen(true)}>Review meetup</button>)}
       {!state && !error && <p role="status">Loading feedback…</p>}
       {!state && error && <button className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry feedback</button>}
-      <button className="button secondary" disabled={!completed || busy} onClick={() => void repeat()}>{busy ? 'Opening planner…' : 'Meet again'}</button>
+      <RepeatMeetup lockId={lockId} disabled={!completed} />
     </div>
     {!completed && <p className="muted">Another meetup can be planned after this exchange finishes evaluating.</p>}
     {error && <p className="error" role="alert">{error}</p>}

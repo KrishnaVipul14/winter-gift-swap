@@ -51,3 +51,5 @@ The wishlist is the focus of discovery. Horizontal drags update card transform a
 References for interaction ideas: [Hinge prompts](https://help.hinge.co/hc/en-us/articles/36311352171539-How-do-I-edit-my-Prompts) and [Kim Berry’s card swipe study](https://dribbble.com/shots/6076102-Card-Swipe).
 
 The landing page includes a signup card with direct account creation and sign-in links. Guide has five selectable steps, Back and Next controls, and a repeatable practice wishlist. Camera verification runs only in the AWS-connected app and requires HTTPS or localhost.
+
+After a meetup is completed, **Meet again** is available from the completed meetup, the Matches card, and the chat tools. It starts another meetup plan with the same person. Guide practice also advances to the next step automatically after the correct swipe; a wrong swipe resets the practice card and explains the expected direction.
