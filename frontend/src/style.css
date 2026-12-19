@@ -739,3 +739,22 @@ input:focus, select:focus, textarea:focus {
 .personal-details-summary { display: grid; gap: .65rem; margin: 0; }
 .personal-details-summary dt { color: var(--muted); font-size: .85rem; }
 .personal-details-summary dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+
+.vibe-question { display: grid; gap: .6rem; min-width: 0; }
+.vibe-endpoints { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.vibe-endpoints span { max-width: 48%; overflow-wrap: anywhere; }
+.vibe-endpoints span:last-child { text-align: right; }
+.vibe-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
+.vibe-scale .vibe-choice { position: relative; display: block; cursor: pointer; }
+.vibe-choice input[type="radio"] {
+  position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: 0;
+  opacity: 0; box-shadow: none;
+}
+.vibe-choice span {
+  display: grid; place-items: center; min-height: 48px; border: var(--border-thin);
+  border-radius: 10px; background: var(--bg-2); color: var(--ink); font-weight: 700;
+}
+.vibe-choice:hover span { border-color: var(--orange); }
+.vibe-choice input:checked + span { background: var(--orange); color: #1a0a00; box-shadow: inset 0 0 0 2px currentColor; }
+.vibe-choice input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }

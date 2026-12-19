@@ -22,7 +22,7 @@ React on Amplify Hosting → Cognito → API Gateway HTTP API
                                          ↓
                                   Node.js 24 Lambda
                                   ↙              ↘
-                          DynamoDB/GSI1       Bedrock Nova Lite
+                          DynamoDB/GSI1       OpenRouter
                                          ↓
                               Step Functions trust workflow
 ```
@@ -51,10 +51,10 @@ New users can rehearse both gestures and learn how a mutual like, private DM, an
 | --- | --- |
 | Lambda Node.js 24 in Mumbai | AWS documents support in all Regions. |
 | Nova Lite in Mumbai | AWS documents APAC cross-Region inference support. The default is `apac.amazon.nova-lite-v1:0`. The Region and model ID are configurable. |
-| Target AWS account, available credits, Bedrock runtime call, Cognito email, DynamoDB live transactions, Amplify HTTPS | Verify against the deployment account and stage. |
+| Target AWS account, available credits, OpenRouter request, Cognito email, DynamoDB live transactions, Amplify HTTPS | Verify against the deployment account and stage. |
 | Step Functions, phone geolocation and QR | Implemented. AWS execution and real-phone HTTPS checks are pending. |
 | Preset public venues | BIT Patna catalog populated from public map listings. |
 
-[AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/) · [Nova Lite model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
+[AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/)
 
 Inspired by *Secret Santa, Sorted* in the [Winter Hacks brief](https://www.wemakedevs.org/aws/winter). OpenAI Codex assisted with the implementation and local verification.

@@ -4,7 +4,7 @@ This checklist tracks the three team specs in `awh.zip`. Local checks, deployed 
 
 | Block | Implementation | Remaining acceptance or input |
 | --- | --- | --- |
-| B0 Foundations | SAM stack, Node 24 Lambda, DynamoDB and GSI, Cognito, JWT HTTP API, health route, Amplify build | Deploy SAM in Mumbai, connect Amplify HTTPS and confirm account credits and a live Bedrock invocation |
+| B0 Foundations | SAM stack, Node 24 Lambda, DynamoDB and GSI, Cognito, JWT HTTP API, health route, Amplify build | Deploy SAM in Mumbai, connect Amplify HTTPS and confirm account credits and a live OpenRouter request |
 | B1 Auth | Campus suffix gate, verified Cognito claims, signup, password recovery and approved demo whitelist | Verify email delivery, judge login, and API Gateway 401 on the AWS stage |
 | B2 Wishlist and tagging | 18+ gate, category presets, three or four gifts, Nova Lite inference, checked JSON and fallback | Verify real Nova Lite output and failure handling on AWS |
 | B3 Discovery and matches | Blind campus/budget filtering, priority/reputation order, gestures and buttons, transactional mutual matches and pointers | Verify two signed-in browsers on the AWS stage |

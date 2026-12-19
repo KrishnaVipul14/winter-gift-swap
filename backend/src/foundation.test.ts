@@ -22,7 +22,7 @@ test('campus gate accepts allowed suffixes and exact demo entries', () => {
   assert.equal(campusIdentity('another@example.com'), undefined);
 });
 
-test('tagging validates Nova output and falls back on malformed or failed responses', async () => {
+test('tagging validates structured output and falls back on malformed or failed responses', async () => {
   const result = await tagWishlist(wishlist, async () => JSON.stringify({
     vibe_tags: ['Books', 'Cozy', 'Drawing'],
     budget_tier: 'UNDER_300',

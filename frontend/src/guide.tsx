@@ -4,7 +4,7 @@ import type { Card } from '../../backend/src/contracts';
 import { SwipeCard } from './deck';
 
 const practice: Card = {
-  userId: 'practice', repScore: 100, verifiedSwapper: false, vibeTags: ['bookish', 'cozy'],
+  sharedInterests: [], userId: 'practice', repScore: 100, verifiedSwapper: false, vibeTags: ['bookish', 'cozy'],
   wishlist: [
     { name: 'A paperback mystery', category: 'BOOKS' },
     { name: 'A tin of masala chai', category: 'SNACKS' },

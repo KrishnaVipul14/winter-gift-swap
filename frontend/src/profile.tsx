@@ -10,7 +10,7 @@ export function ProfilePage({ profile }: { profile: Profile }) {
     <div className="profile-columns">
       <PersonalDetails key={profile.userId} />
       <div className="comic-card form-stack profile-panel">
-        <h2>Wishlist</h2>
+        <h2>Wishlist</h2><Link className="button secondary" to="/profile/vibe">Edit vibe and public tags</Link>
         {profile.vibeTags.length > 0 && <p className="muted">Wishlist vibes · {profile.vibeTags.join(' · ')}</p>}
         <Link className="button secondary" to="/profile/wishlist">Open wishlist</Link>
         <Link className="text-button" to="/selfie">Manage private selfie</Link>

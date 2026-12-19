@@ -1,3 +1,6 @@
+import type { VibeInput } from '../../backend/src/contracts';
+import { vibeEditInput } from '../../backend/src/validation';
+import { deterministicFeatures, explanations, compare } from '../../backend/src/vibe';
 import type { Card, ChatMessage, Match, MeetupDraft, MeetupState, Profile, Spot, ProfileDetails, ThreadMessage, Wishlist } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
 
@@ -23,6 +26,8 @@ function emptyMeetupDraft(): MeetupDraft {
 }
 
 interface LocalSessionState {
+  vibe?: VibeInput;
+  tagsEdited?: boolean;
   email: string;
   actor: string;
   profile: Profile | null;
@@ -38,6 +43,7 @@ export const sampleDeckCards: Card[] = [
   {
     userId: 'sample-1',
     repScore: 112,
+    sharedInterests: [],
     verifiedSwapper: true,
     vibeTags: ['bookish', 'cozy', 'crafty'],
     wishlist: [
@@ -49,6 +55,7 @@ export const sampleDeckCards: Card[] = [
   {
     userId: 'sample-2',
     repScore: 105,
+    sharedInterests: [],
     verifiedSwapper: true,
     vibeTags: ['playful', 'retro', 'campus-regular'],
     wishlist: [
@@ -60,6 +67,7 @@ export const sampleDeckCards: Card[] = [
   {
     userId: 'sample-3',
     repScore: 100,
+    sharedInterests: [],
     verifiedSwapper: false,
     vibeTags: ['creative', 'slow mornings'],
     wishlist: [
@@ -71,6 +79,7 @@ export const sampleDeckCards: Card[] = [
   {
     userId: 'sample-4',
     repScore: 118,
+    sharedInterests: [],
     verifiedSwapper: true,
     vibeTags: ['night-owl', 'tech-curious', 'chai-lover'],
     wishlist: [
@@ -150,20 +159,23 @@ export function signOutLocal() {
   writeState(null);
 }
 
-export function saveLocalProfile(wishlist: Wishlist, budgetTier: Profile['budgetTier'] = '300_700', age?: number): Profile {
+export function saveLocalProfile(wishlist: Wishlist, budgetTier: Profile['budgetTier'] = '300_700', age?: number, vibe?: VibeInput): Profile {
   const state = readState();
+  if (vibe) vibeEditInput.parse(vibe);
   const actor = state?.actor ?? 'local-student';
   const profile: Profile = {
     userId: actor,
+    vibeComplete: Boolean(vibe ?? state?.vibe),
     budgetTier,
     repScore: state?.profile?.repScore ?? 100,
     verifiedSwaps: state?.profile?.verifiedSwaps ?? 1,
     aiFallback: false,
-    vibeTags: ['cozy', 'thoughtful', 'campus-swapper'],
-    surpriseIdeas: ['A handwritten winter card', 'Stickers for their laptop or notebook'],
+    vibeTags: state?.tagsEdited ? state.profile?.vibeTags ?? ['cozy','thoughtful','curious'] : [...new Set([...(vibe ?? state?.vibe ? deterministicFeatures(wishlist,(vibe ?? state?.vibe)!).hobbyCategories.filter(x=>x!=='other') : []),'thoughtful','cozy','curious'])].slice(0,5),
+    surpriseIdeas: ['A pocket notebook', 'A warm drink mix', 'A handmade winter card'],
     wishlist,
   };
   if (state) {
+    if (vibe) state.vibe = vibe;
     state.profile = profile;
     if (age !== undefined && !state.profileDetails) state.profileDetails = { displayName: '', age, interests: '' };
     writeState(state);
@@ -190,7 +202,9 @@ export function updateLocalBudget(budgetTier: Profile['budgetTier']): Profile {
 export function getLocalDeck(): Card[] {
   const state = readState();
   const remaining = state?.deckIds ?? sampleDeckCards.map(c => c.userId);
-  return sampleDeckCards.filter(card => remaining.includes(card.userId));
+  if (!state?.profile?.vibeComplete || !state.vibe) return [];
+  const owner = { ...state.profile, vibe: state.vibe, features: deterministicFeatures(state.profile.wishlist, state.vibe) };
+  return sampleDeckCards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,sharedInterests:explanations(owner,c)}));
 }
 
 export function resetLocalDeck(): Card[] {
@@ -205,6 +219,7 @@ export function resetLocalDeck(): Card[] {
 
 export function swipeLocal(targetId: string, direction: 'LEFT' | 'RIGHT'): { matched: boolean; match?: MatchCard } {
   const state = readState();
+  if (!state?.profile?.vibeComplete) throw new Error('VIBE_REQUIRED');
   if (!state || state.blockedIds?.includes(targetId)) return { matched: false };
   state.deckIds = state.deckIds.filter(id => id !== targetId);
 
@@ -342,4 +357,12 @@ export function removeLocalMatch(matchId: string, block: boolean) {
   delete state.messages[matchId];
   delete state.meetups[matchId];
   writeState(state);
+}
+
+export function saveLocalVibe(input: VibeInput & { vibeTags?: string[] }): Profile {
+ const parsed = vibeEditInput.parse(input); const state=readState(); if(!state?.profile) throw new Error('Profile required');
+ const {vibeTags,...vibe}=parsed; state.vibe=vibe; state.profile.vibeComplete=true;
+ if(vibeTags){state.profile.vibeTags=vibeTags;state.tagsEdited=true;}
+ else if(!state.tagsEdited)state.profile.vibeTags=[...new Set([...deterministicFeatures(state.profile.wishlist,vibe).hobbyCategories,'thoughtful','cozy','curious'])].slice(0,5);
+ writeState(state);return state.profile;
 }

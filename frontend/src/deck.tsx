@@ -143,6 +143,7 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
           return <li key={index}><span className="gift-icon"><Icon size={19} aria-hidden="true" /></span><strong>{item.name}</strong></li>;
         })}</ul>
         {card.vibeTags.length > 0 && <div className="tag-list">{card.vibeTags.map((tag, index) => <span key={index}>{tag}</span>)}</div>}
+        {card.sharedInterests?.map(text => <p key={text}>{text}</p>)}
         <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>
         <span ref={pass} className="gesture-stamp stamp-pass" aria-hidden="true">Pass</span>
         <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">Exchange</span>
