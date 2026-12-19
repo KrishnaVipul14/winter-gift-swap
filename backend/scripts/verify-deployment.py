@@ -19,7 +19,8 @@ def verify(api_url, origin):
     status, _, body = request(api_url + "/health", "GET", {})
     assert status == 200 and json.loads(body).get("status") == "ok", "API health check failed"
     routes = [("/account/face-check", "GET", True), ("/account/face-check", "POST", True),
-              ("/signup/face-check", "POST", False)]
+              ("/signup/face-check", "POST", False),
+              ("/reviews/pending", "GET", True), ("/matches/deployment-probe/starters", "GET", True)]
     for path, method, protected in routes:
         status, headers, _ = request(api_url + path, "OPTIONS", {
             "Origin": origin, "Access-Control-Request-Method": method,
@@ -45,7 +46,7 @@ if __name__ == "__main__":
     for attempt in range(6):
         try:
             verify(args.api_url.rstrip("/"), args.origin)
-            print("Health, face-check routes, authentication and CORS checks passed.")
+            print("Health, browser API routes, authentication and CORS checks passed.")
             break
         except (AssertionError, ValueError, OSError) as error:
             if attempt == 5:

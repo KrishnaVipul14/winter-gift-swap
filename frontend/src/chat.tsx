@@ -29,6 +29,7 @@ import {
 import { displayMeetupTime, earliestMeetupTime, meetupTimeInput, verifiedMeetupTime } from './meetup-time';
 import { MeetupMap } from './meetup-map';
 import { SafetyActions } from './safety';
+import { ChatStarters } from './chat-starters';
 import { RepeatMeetup } from './repeat-meetup';
 import { SharedMeetup } from './shared-meetup';
 
@@ -45,11 +46,7 @@ const statusMeta: Record<MatchCard['status'], { label: string; tone: string }> =
 
 const localReplyEvent = 'giftfold:local-reply';
 
-const QUICK_ICEBREAKERS = [
-  'Hey! Loved your wishlist 🎁',
-  'When are you free on campus?',
-  'BIT Canteen or Nescafé?',
-];
+
 
 function formatMessageTime(iso: string): string {
   const time = Date.parse(iso);
@@ -644,13 +641,12 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         )}
       </div>
 
-      {messageStatus === 'ready' && !messages.length && <div className="quick-chips">
-        {QUICK_ICEBREAKERS.map(chip => (
-          <button key={chip} type="button" className="quick-chip" disabled={busy} onClick={() => void sendText(chip)}>
-            {chip}
-          </button>
-        ))}
-      </div>}
+      {match && messageStatus === 'ready' && !messages.some(message => message.senderId === actor && !('meetupPayload' in message) && !('proposalPayload' in message)) &&
+        <ChatStarters matchId={matchId} peer={match.peer} disabled={busy} onSelect={text => {
+          setDraft(text);
+          composer.current?.focus();
+        }} />}
+
 
       <form className="composer" onSubmit={send}>
         <input

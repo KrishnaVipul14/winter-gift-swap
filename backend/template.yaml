@@ -208,6 +208,18 @@ Resources:
             ApiId: !Ref Api
             Path: /profile/vibe
             Method: PUT
+        ChatStarters:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /matches/{id}/starters
+            Method: GET
+        PendingMeetupReviews:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /reviews/pending
+            Method: GET
         GetMeetupReview:
           Type: HttpApi
           Properties:

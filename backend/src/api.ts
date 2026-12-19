@@ -3,7 +3,7 @@ import { complete } from './vibe';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
-import { icebreaker, generateVibe } from './ai';
+import { icebreaker, generateVibe, chatStarters } from './ai';
 import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
 import { compatibleBudgets } from './contracts';
 import { campusIdentity } from './signup';
@@ -86,6 +86,23 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     }
     if (['GET /deck', 'POST /swipes'].includes(event.routeKey) && !complete(profile)) return failure(403, 'VIBE_REQUIRED', 'Complete your vibe questions before discovery.');
     switch (event.routeKey) {
+      case 'GET /matches/{id}/starters': {
+        const match = await store.getMatch(event.pathParameters?.id ?? '');
+        if (!match || store.matchClosed(match) || (match.userA !== id && match.userB !== id)) {
+          return failure(403, 'FORBIDDEN', 'This chat is available to its participants.');
+        }
+        const peer = await store.getProfile(match.userA === id ? match.userB : match.userA);
+        if (!peer) return failure(404, 'PROFILE_UNAVAILABLE', 'This exchange is unavailable.');
+        const cached = await store.getChatStarters(match.matchId, id);
+        if (cached?.ownerVersion === profile.updatedAt && cached.peerVersion === peer.updatedAt) {
+          return json(200, { suggestions: cached.suggestions, source: cached.source });
+        }
+        const suggestions = await chatStarters(profile, peer);
+        await store.saveChatStarters(match, id, suggestions, profile.updatedAt, peer.updatedAt);
+        return json(200, suggestions);
+      }
+      case 'GET /reviews/pending':
+        return json(200, { meetups: await store.pendingMeetupReviews(id) });
       case 'GET /profile/vibe':
         return json(200, { vibe: profile.vibe ?? null, vibeTags: profile.vibeTags });
       case 'PUT /profile/vibe': {

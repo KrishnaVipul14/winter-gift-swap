@@ -72,3 +72,6 @@ export type Keepsakes = { photos: { uploaderId: string; url: string }[]; expires
 export type MeetupReview = { punctuality: number; communication: number; respect: number; energy: number; rating: number };
 export type ReviewSummary = { count: number; averageRating: number; vibeTags: string[] };
 export type ReviewState = { review: MeetupReview | null; summary: ReviewSummary };
+
+export type PendingMeetupReview = { lockId: string; spotName: string; meetupTime: string };
+export type ChatStarterState = { suggestions: string[]; source: 'ai' | 'fallback' };

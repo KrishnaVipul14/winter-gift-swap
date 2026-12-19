@@ -22,6 +22,7 @@ import {
   swipeLocal,
   updateLocalBudget,
 } from './local-store';
+import { PendingMeetupFeedback } from './meetup-review';
 import { AccountFaceCheck } from './account-face-check';
 import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
@@ -612,6 +613,7 @@ function App() {
                 <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
               </Routes>
+              {configured && profile && <PendingMeetupFeedback key={actor} />}
             </>
           )
         )}

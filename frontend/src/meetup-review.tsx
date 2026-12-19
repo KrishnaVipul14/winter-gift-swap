@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { RepeatMeetup } from './repeat-meetup';
-import type { MeetupReview, ReviewState } from '../../backend/src/contracts';
+import { displayMeetupTime } from './meetup-time';
+import type { MeetupReview, ReviewState, PendingMeetupReview } from '../../backend/src/contracts';
 import { api } from './api';
 
 const questions = [
@@ -10,39 +10,40 @@ const questions = [
   { key: 'energy', label: 'How would you describe the meetup energy?', options: ['Calm', 'Easygoing', 'Lively', 'Energetic'] },
 ] as const;
 
-export function MeetupFeedback({ lockId, completed }: { lockId: string; completed: boolean }) {
-  const [state, setState] = useState<ReviewState>();
-  const [open, setOpen] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState('');
-  const path = '/locks/' + lockId;
+export function PendingMeetupFeedback() {
+  const [meetup, setMeetup] = useState<PendingMeetupReview>();
+  const prompted = useRef(false);
   useEffect(() => {
     const request = new AbortController();
-    void api<ReviewState>(path + '/review', 'GET', undefined, request.signal).then(result => {
-      if (request.signal.aborted) return;
-      setState(result);
-      setOpen(!result.review);
-    }).catch(cause => { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : 'Could not load feedback.'); });
-    return () => request.abort();
-  }, [path, attempt]);
-
-  return <section className="form-stack meetup-feedback">
-    <h2>How was your meetup?</h2>
-    <p>Share feedback about the exchange, or plan another with this partner.</p>
-    <div className="actions">
-      {state && (state.review ? <p role="status">Your feedback is saved. Thank you.</p>
-        : <button className="button primary" onClick={() => setOpen(true)}>Review meetup</button>)}
-      {!state && !error && <p role="status">Loading feedback…</p>}
-      {!state && error && <button className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry feedback</button>}
-      <RepeatMeetup lockId={lockId} disabled={!completed} />
-    </div>
-    {!completed && <p className="muted">Another meetup can be planned after this exchange finishes evaluating.</p>}
-    {error && <p className="error" role="alert">{error}</p>}
-    {open && <FeedbackDialog path={path} onClose={() => setOpen(false)} onSaved={result => { setState(result); setOpen(false); }} />}
-  </section>;
+    let fetching = false;
+    async function refresh() {
+      if (document.hidden || prompted.current || fetching || document.querySelector('dialog[open]')) return;
+      fetching = true;
+      try {
+        const result = await api<{ meetups: PendingMeetupReview[] }>('/reviews/pending', 'GET', undefined, request.signal);
+        if (request.signal.aborted || prompted.current || !result.meetups.length || document.querySelector('dialog[open]')) return;
+        prompted.current = true;
+        setMeetup(result.meetups[0]);
+      } catch {
+        // Retry on focus or the next poll while allowing the app to stay usable.
+      } finally { fetching = false; }
+    }
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      request.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+  return meetup ? <FeedbackDialog path={'/locks/' + meetup.lockId} meetup={meetup}
+    onClose={() => setMeetup(undefined)} onSaved={() => setMeetup(undefined)} /> : null;
 }
 
-function FeedbackDialog({ path, onClose, onSaved }: { path: string; onClose: () => void; onSaved: (state: ReviewState) => void }) {
+function FeedbackDialog({ path, meetup, onClose, onSaved }: { path: string; meetup: PendingMeetupReview; onClose: () => void; onSaved: (state: ReviewState) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [answers, setAnswers] = useState<Partial<MeetupReview>>({});
@@ -66,7 +67,8 @@ function FeedbackDialog({ path, onClose, onSaved }: { path: string; onClose: () 
 
   return <dialog ref={dialog} className="comic-card details-dialog" aria-labelledby={title} onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form className="form-stack review-form" onSubmit={save}>
-      <h2 id={title}>Your meetup experience</h2>
+      <h2 id={title}>How was your meetup?</h2>
+      <p>{meetup.spotName} · {displayMeetupTime(meetup.meetupTime)}</p>
       <p>Your overall rating and reported energy contribute to the partner’s community summary. Answers are stored for future matching improvements.</p>
       {questions.map(question => <fieldset key={question.key} disabled={busy}>
         <legend>{question.label}</legend>

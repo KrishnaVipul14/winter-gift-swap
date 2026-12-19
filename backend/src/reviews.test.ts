@@ -36,15 +36,16 @@ test('meetup feedback enforces participation, completion, validation, and single
     }
     if (command.constructor.name === 'QueryCommand') return { Items: saved ? [saved] : [] };
     if (command.constructor.name === 'TransactWriteCommand') {
-      const review = input.TransactItems.find((item: any) => item.Put)?.Put?.Item;
+      const review = input.TransactItems.find((item: any) => item.Put?.Item?.SK?.startsWith('REVIEW#'))?.Put?.Item;
       if (review) {
         if (saved) throw Object.assign(new Error(), { name: 'TransactionCanceledException' });
         saved = review;
       } else {
         repeatWrites++;
-        assert.equal(input.TransactItems[0].Update.ConditionExpression, '#status = :completed AND activeLockId = :lock');
-        assert.equal(input.TransactItems[0].Update.ExpressionAttributeValues[':draft'].userAConfirmed, false);
-        assert.equal(input.TransactItems[0].Update.ExpressionAttributeValues[':draft'].meetupTime, null);
+        const update = input.TransactItems.find((item: any) => item.Update).Update;
+        assert.equal(update.ConditionExpression, '#status = :completed AND activeLockId = :lock');
+        assert.equal(update.ExpressionAttributeValues[':draft'].userAConfirmed, false);
+        assert.equal(update.ExpressionAttributeValues[':draft'].meetupTime, null);
         match.activeLockId = '';
         match.status = 'CHATTING';
       }
@@ -77,4 +78,34 @@ test('meetup feedback enforces participation, completion, validation, and single
   assert.equal(repeatWrites, 1);
   match.status = 'BLOCKED';
   assert.equal((await call(a, 'review', review)).statusCode, 403);
+});
+
+test('pending feedback retains old meetups after repeat planning and skips submitted, closed and unrelated exchanges', async t => {
+  const { pendingMeetupReviews } = await import('./store');
+  const actor = 'a';
+  const peer = 'b';
+  const lock = (lockId: string, patch = {}) => ({
+    lockId, matchId: 'pair-' + lockId, userA: actor, userB: peer, status: 'COMPLETED',
+    qrVerified: true, spotName: 'Campus Café', meetupTime: '2026-01-01T10:00:00Z', ...patch,
+  });
+  const locks: Record<string, any> = {
+    old: lock('old'), submitted: lock('submitted'), blocked: lock('blocked'),
+    unrelated: lock('unrelated', { userA: 'c' }), legacy: lock('legacy', { meetupTime: '2026-02-01T10:00:00Z' }),
+  };
+  t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: any) => {
+    if (command.constructor.name === 'QueryCommand') {
+      return { Items: command.input.ExpressionAttributeValues[':prefix'] === 'REVIEW_PENDING#'
+        ? ['old', 'submitted', 'blocked', 'unrelated'].map(lockId => ({ lockId }))
+        : [{ matchId: 'pair-legacy' }] };
+    }
+    const key = command.input.Key;
+    if (key.PK.startsWith('LOCK#')) return { Item: locks[key.PK.slice(5)] };
+    if (key.PK.startsWith('MATCH#')) {
+      const id = key.PK.slice('MATCH#pair-'.length);
+      return { Item: { status: id === 'blocked' ? 'BLOCKED' : 'CHATTING', activeLockId: id === 'legacy' ? 'legacy' : undefined } };
+    }
+    if (key.SK === 'REVIEW#submitted#a') return { Item: { rating: 5 } };
+    return {};
+  });
+  assert.deepEqual((await pendingMeetupReviews(actor)).map(row => row.lockId), ['old', 'legacy']);
 });

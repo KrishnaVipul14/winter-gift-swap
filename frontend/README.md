@@ -2,7 +2,9 @@
 
 A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and unmatch with optional block and report.
 
-Discover presents one full swipe card with two stacked previews and a card count. Guide practice uses stacked cards and keeps its existing navigation. After a verified exchange or an evaluated completion where both partners were present without QR, the meetup screen offers an optional five-question review covering punctuality, communication, respect, energy, and an overall 1–5 rating. **Later** defers the review; a review prompt appears on the next eligible completion. Community cards show aggregate rating and count, never individual answers. Repeat meetup planning is available after eligible completion.
+Discover presents one full swipe card with two stacked previews and a card count. Guide practice uses stacked cards and keeps its existing navigation. After a verified exchange or an evaluated completion where both partners were present without QR, a private five-question review covering punctuality, communication, respect, energy, and an overall 1–5 rating appears when an eligible user opens the app. The app checks for pending reviews at startup and on return to the foreground; **Later** postpones the prompt until a later app visit. Community cards show aggregate rating and count, never individual answers. Repeat meetup planning is available after eligible completion.
+
+Chat offers conversation starters generated from both participants' wishlists and public interests. Suggestions are cached per participant and match, and refresh when either profile's inputs change. If generation fails, contextual local suggestions are shown. Selecting a suggestion fills the composer so it can be edited; the app never sends it automatically.
 
 ## Connect the app
 

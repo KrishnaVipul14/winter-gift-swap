@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
 import { summarizeReviews, type StoredReview } from './review-summary';
-import type { MeetupReview } from './contracts';
+import type { MeetupReview, PendingMeetupReview, ChatStarterState } from './contracts';
 import { budgetGroup, compatibleBudgets } from './contracts';
 import type { ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
@@ -421,6 +421,7 @@ export async function resolveLock(lockId: string) {
             ':b': lock.userBCheckedIn, ':qr': lock.qrVerified, ...((lock.userAScannedB || lock.userBScannedA) && { ':yes': true }) },
         } },
         ...profileUpdates,
+        ...(matchStatus === 'COMPLETED' ? pendingReviewWrites(lock) : []),
         ...[{ PK: pk, SK: 'META' }, ...[lock.userA, lock.userB].map(id => ({ PK: user(id), SK: pk }))].map(Key => ({
           Update: { TableName: table(), Key, UpdateExpression: 'SET #status = :status',
             ConditionExpression: '#status = :locked', ExpressionAttributeNames: { '#status': 'status' },
@@ -502,9 +503,37 @@ export async function meetupReview(lock: LockRecord, actor: string) {
     summary: await reviewSummary(peer) };
 }
 
+function pendingReviewWrites(lock: LockRecord) {
+  return [lock.userA, lock.userB].map(actor => ({ Put: {
+    TableName: table(), Item: { PK: user(actor), SK: 'REVIEW_PENDING#' + lock.lockId, lockId: lock.lockId },
+  } }));
+}
+
+export async function pendingMeetupReviews(actor: string): Promise<PendingMeetupReview[]> {
+  const [pending, pointers] = await Promise.all([userItems(actor, 'REVIEW_PENDING#'), userItems(actor, 'MATCH#')]);
+  const currentMatches = await Promise.all(pointers
+    .filter(pointer => typeof pointer.matchId === 'string')
+    .map(pointer => getMatch(pointer.matchId as string)));
+  const ids = new Set<string>(pending.filter(row => typeof row.lockId === 'string').map(row => row.lockId as string));
+  // Include completed meetups created before the pending-review queue existed.
+  currentMatches.forEach(match => { if (match && !matchClosed(match) && match.activeLockId) ids.add(match.activeLockId); });
+  const reviews = await Promise.all([...ids].map(async id => {
+    const lock = await getLock(id);
+    if (!lock || (lock.userA !== actor && lock.userB !== actor) || !reviewEligible(lock)) return null;
+    const match = await getMatch(lock.matchId);
+    if (!match || matchClosed(match)) return null;
+    const peer = actor === lock.userA ? lock.userB : lock.userA;
+    if (await get(user(peer), 'REVIEW#' + lock.lockId + '#' + actor)) return null;
+    return { lockId: lock.lockId, spotName: lock.spotName, meetupTime: lock.meetupTime };
+  }));
+  return reviews.filter((row): row is PendingMeetupReview => row !== null)
+    .sort((a, b) => a.meetupTime.localeCompare(b.meetupTime) || a.lockId.localeCompare(b.lockId));
+}
+
 export async function saveMeetupReview(lock: LockRecord, actor: string, review: MeetupReview) {
   const peer = actor === lock.userA ? lock.userB : lock.userA;
   await db.send(new TransactWriteCommand({ TransactItems: [
+    { Delete: { TableName: table(), Key: { PK: user(actor), SK: 'REVIEW_PENDING#' + lock.lockId } } },
     { ConditionCheck: { TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
       ConditionExpression: '#status <> :cancelled AND (qrVerified = :yes OR outcome = :verified OR outcome = :both)',
       ExpressionAttributeNames: { '#status': 'status' },
@@ -522,6 +551,7 @@ export async function repeatMeetup(match: Match, lock: LockRecord) {
   const draft: MeetupDraft = { spotName: lock.spotName, spotAddress: lock.spotAddress, spotLat: lock.spotLat, spotLng: lock.spotLng,
     meetupTime: null, revision: (match.meetup?.revision ?? 0) + 1, userAConfirmed: false, userBConfirmed: false, demoMode: lock.demoMode };
   await db.send(new TransactWriteCommand({ TransactItems: [
+    ...pendingReviewWrites(lock),
     { Update: { TableName: table(), Key: { PK: matchKey(match.matchId), SK: 'META' },
       UpdateExpression: 'SET #status = :chat, meetup = :draft REMOVE activeLockId, activeProposalMessageId',
       ConditionExpression: '#status = :completed AND activeLockId = :lock',
@@ -530,5 +560,21 @@ export async function repeatMeetup(match: Match, lock: LockRecord) {
     ...[match.userA, match.userB].map(id => ({ Update: { TableName: table(), Key: { PK: user(id), SK: matchKey(match.matchId) },
       UpdateExpression: 'SET #status = :chat', ConditionExpression: '#status = :completed',
       ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':chat': 'CHATTING', ':completed': 'COMPLETED' } } })),
+  ] }));
+}
+
+export async function getChatStarters(matchId: string, actor: string) {
+  return await get(matchKey(matchId), 'STARTERS#' + actor) as
+    (ChatStarterState & { ownerVersion: string; peerVersion: string }) | undefined;
+}
+
+export async function saveChatStarters(match: Match, actor: string, state: ChatStarterState,
+  ownerVersion: string, peerVersion: string) {
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { ConditionCheck: { TableName: table(), Key: { PK: matchKey(match.matchId), SK: 'META' },
+      ConditionExpression: '#status <> :blocked AND #status <> :unmatched',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':unmatched': 'UNMATCHED' } } },
+    { Put: { TableName: table(), Item: { PK: matchKey(match.matchId), SK: 'STARTERS#' + actor,
+      ...state, ownerVersion, peerVersion, createdAt: new Date().toISOString() } } },
   ] }));
 }
