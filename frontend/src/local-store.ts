@@ -268,7 +268,7 @@ export function appendLocalPartnerReply(matchId: string, userText: string): Chat
   const lower = userText.toLowerCase();
   let reply = 'Sounds awesome! When are you usually free on campus to swap? 😊';
   if (lower.includes('canteen') || lower.includes('nescafe') || lower.includes('nescafé') || lower.includes('spot') || lower.includes('where')) {
-    reply = 'BIT Canteen or Nescafé works great for me! Tap "Plan meetup" above if you want to lock a time.';
+    reply = 'BIT Canteen or Nescafé works great for me! Tap "Meetup" above if you want to lock a time.';
   } else if (lower.includes('time') || lower.includes('tomorrow') || lower.includes('today') || lower.includes('pm') || lower.includes('am')) {
     reply = 'That timing works! Let’s lock it in using the meetup planner so we both get our QR codes.';
   } else if (lower.includes('hi') || lower.includes('hey') || lower.includes('hello')) {

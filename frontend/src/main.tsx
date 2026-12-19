@@ -6,7 +6,7 @@ import { ArrowRight, BookOpen, Compass, Gift, ListChecks, MapPin, MessageCircle 
 import { categories, tiers, type Card, type Profile, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
-import { Chat, MatchCelebrationModal, Matches } from './chat';
+import { Chat, ChatMeetup, MatchCelebrationModal, Matches } from './chat';
 import { SwipeCard, type Direction } from './deck';
 import { GiftfoldGuide } from './guide';
 import {
@@ -556,6 +556,7 @@ function App() {
                 />
                 <Route path="/matches" element={profile ? <Matches /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/chat/:matchId" element={profile ? <Chat actor={actor} /> : <Navigate replace to="/onboarding" />} />
+                <Route path="/chat/:matchId/meetup" element={profile ? <ChatMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
               </Routes>
@@ -564,7 +565,7 @@ function App() {
         )}
       </main>
       <footer className="frost-page">
-        <p className="muted">18+ campus exchange. Meet in public. Device location is checked only when you tap I’m Here and is never stored.</p>
+        <p className="muted">Device location is checked only when you tap I’m Here and is never stored.</p>
       </footer>
     </>
   );
