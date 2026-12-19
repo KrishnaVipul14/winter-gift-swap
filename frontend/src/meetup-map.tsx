@@ -32,7 +32,7 @@ export function MeetupMap({ spot, onPin }: { spot: Spot; onPin?: (spot: Spot) =>
     try {
       instance = new MapLibreMap({ container: container.current, style, center: position(presets[0]), zoom: 15 });
       map.current = instance;
-      const pin = new Marker({ color: '#8b2350' })
+      const pin = new Marker({ color: '#173b30' })
         .setLngLat(position(latest.current.spot)).addTo(instance);
       pin.getElement().setAttribute('aria-label', 'Meetup pin');
       pin.getElement().addEventListener('click', event => event.stopPropagation());
@@ -68,6 +68,6 @@ export function MeetupMap({ spot, onPin }: { spot: Spot; onPin?: (spot: Spot) =>
   return <>
     {style && <div className="meetup-map" ref={container} aria-label="Meetup map" />}
     {(!style || error) && <p role="status">{error || 'The map is unavailable.'}</p>}
-    <p>Pin coordinates {spot.spotLat.toFixed(7)}, {spot.spotLng.toFixed(7)}</p>
+    <p className="muted">Pin coordinates {spot.spotLat.toFixed(7)}, {spot.spotLng.toFixed(7)}</p>
   </>;
 }

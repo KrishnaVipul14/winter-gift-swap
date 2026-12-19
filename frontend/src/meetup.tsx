@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { CalendarClock, Camera, Check, MapPin } from 'lucide-react';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
 import { MeetupMap } from './meetup-map';
@@ -174,20 +175,29 @@ export function LockedMeetup({ actor }: { actor: string }) {
   }
 
   const myPresence = lock && (actor === lock.userA ? lock.userACheckedIn : lock.userBCheckedIn);
+  const partnerPresence = lock && (actor === lock.userA ? lock.userBCheckedIn : lock.userACheckedIn);
   const open = lock && now < Date.parse(lock.evaluateAt) && (lock.demoMode || now >= Date.parse(lock.meetupTime) - 15 * 60_000);
   const remaining = lock ? Math.max(0, Math.ceil((Date.parse(lock.evaluateAt) - now) / 1000)) : 0;
   return <section className="content-card frost-form form-stack">
     <Link to="/matches">All matches</Link>
-    <h1>Locked meetup</h1>
+    <h1>Meetup check-in</h1>
     {lock ? <>
-      <h2>{lock.spotName}</h2>
+      <div className="venue-summary"><MapPin size={20} aria-hidden="true" />
+        <div><h2>{lock.spotName}</h2><p>{lock.spotAddress}</p></div>
+      </div>
+      <div className="venue-summary"><CalendarClock size={20} aria-hidden="true" />
+        <time dateTime={lock.meetupTime}>{displayMeetupTime(lock.meetupTime)}</time>
+      </div>
       <MeetupMap spot={lock} />
-      <p>{lock.spotAddress} · <time dateTime={lock.meetupTime}>{displayMeetupTime(lock.meetupTime)}</time></p>
       {lock.outcome && <p className="notice">{outcomeLabels[lock.outcome]}{repScore !== undefined && ` · Your reputation is ${repScore}`}</p>}
       {lock.status === 'CANCELLED' && <p>This meetup was cancelled.</p>}
       {active && <>
         <p>{remaining > 0 ? `Outcome in ${Math.floor(remaining / 60)}m ${remaining % 60}s` : 'Evaluating the meetup…'}</p>
-        {myPresence ? <p>You checked in.</p> : <button disabled={busy || !open} className="button primary" onClick={() => checkIn()}>I’m Here</button>}
+        <ul className="confirmation-status" aria-label="Check-in status">
+          <li>{myPresence && <Check size={16} aria-hidden="true" />} You · {myPresence ? 'Checked in' : 'Pending'}</li>
+          <li>{partnerPresence && <Check size={16} aria-hidden="true" />} Partner · {partnerPresence ? 'Checked in' : 'Pending'}</li>
+        </ul>
+        {!myPresence && <button disabled={busy || !open} className="button primary" onClick={() => checkIn()}>{busy ? 'Checking in…' : 'I’m Here'}</button>}
         {!open && remaining > 0 && <p>Check-in opens 15 minutes before the meetup.</p>}
         {demoEnabled && demoBypass && lock.demoMode && !myPresence && <button className="button secondary" disabled={busy || !open} onClick={() => checkIn(true)}>Demo check-in without location</button>}
         {!lock.qrVerified && <>
@@ -209,6 +219,9 @@ export function LockedMeetup({ actor }: { actor: string }) {
         </>}
         {lock.qrVerified && <p className="notice">Exchange verified.</p>}
       </>}
+      {(lock.qrVerified || lock.outcome === 'VERIFIED_SWAP') && <Link className="button secondary" to="/selfie" state={{ from: '/lock/' + lock.lockId }}>
+        <Camera size={18} aria-hidden="true" /> Add a private exchange selfie
+      </Link>}
     </> : !error && <p role="status">Loading meetup…</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}

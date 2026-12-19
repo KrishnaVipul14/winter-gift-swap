@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
-import { ArrowRight, Gift, HeartHandshake, Layers, ListChecks, MapPin } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarClock, Camera, Gift, HeartHandshake, Layers, ListChecks, LockKeyhole, MapPin } from 'lucide-react';
 import { categories, tiers, type Card, type ChatMessage, type Match, type MeetupState, type Profile, type ThreadMessage, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
@@ -46,14 +46,17 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
   }
 
   return <form className="content-card form-stack frost-form" onSubmit={save}>
+    <p className="step-label">Step {saved ? 2 : 1} of 2</p>
     <h1>{saved ? 'Your gift budget' : 'Create your wishlist'}</h1>
     {saved ? <>
       {saved.aiFallback && <p>Gift suggestions are unavailable right now. Choose the budget that fits you.</p>}
       {saved.vibeTags.length > 0 && <p>Vibes · {saved.vibeTags.join(', ')}</p>}
       {saved.surpriseIdeas.length > 0 && <section><h2>Surprise ideas</h2><ul>{saved.surpriseIdeas.map((idea, index) => <li key={index}>{idea}</li>)}</ul></section>}
-      <label>Budget per gift<select value={budget} onChange={event => setBudget(event.target.value as Profile['budgetTier'])}>
-        {tiers.map(tier => <option key={tier} value={tier}>{budgetLabels[tier]}</option>)}
-      </select></label>
+      <fieldset className="budget-options">
+        <legend>Budget per gift</legend>
+        {tiers.map(tier => <label key={tier}><input type="radio" name="budget" checked={budget === tier}
+          onChange={() => setBudget(tier)} /> {budgetLabels[tier]}</label>)}
+      </fieldset>
     </> : <>
       <p>Campus members see your gifts and vibe tags in the deck. Your age stays private.</p>
       <label>Age<input required type="number" min={18} max={100} value={age} onChange={event => setAge(event.target.value)} /></label>
@@ -91,10 +94,32 @@ const sampleCards: Card[] = [
   ] },
 ];
 
+function Landing() {
+  return <section className="landing">
+    <div className="landing-copy">
+      <span className="campus-mark"><MapPin size={16} aria-hidden="true" /> BIT Patna campus exchange</span>
+      <h1>Good gifts start with a wishlist.</h1>
+      <p>A platonic, photo-free campus exchange. Share a wishlist, find someone in your budget, and meet on campus to swap gifts.</p>
+    </div>
+    <div className="landing-art" aria-hidden="true">
+      <div className="gift-box"><span className="gift-seal"><Gift size={24} /></span></div>
+    </div>
+    <div className="actions landing-actions">
+      <Link className="button primary" to={configured ? '/signup' : '/preview'}>
+        {configured ? 'Create an account' : 'Try the sample exchange'} <ArrowRight size={17} aria-hidden="true" />
+      </Link>
+      <Link className="button secondary" to={configured ? '/login' : '/preview/deck'}>
+        {configured ? 'Sign in' : 'Browse sample wishlists'}
+      </Link>
+    </div>
+  </section>;
+}
+
 function Deck({ budget, preview = false }: { budget: string; preview?: boolean }) {
   const [cards, setCards] = useState<Card[] | undefined>(preview ? sampleCards : undefined);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const focusNextCard = useRef(false);
   const navigate = useNavigate();
 
@@ -105,7 +130,7 @@ function Deck({ budget, preview = false }: { budget: string; preview?: boolean }
       if (!request.signal.aborted) setError(readError(cause));
     });
     return () => request.abort();
-  }, [preview]);
+  }, [preview, attempt]);
   const card = cards?.[0];
 
   async function swipe(direction: Direction, keyboard: boolean) {
@@ -116,7 +141,7 @@ function Deck({ budget, preview = false }: { budget: string; preview?: boolean }
     }
     focusNextCard.current = keyboard;
     setCards(current => current?.slice(1));
-    setNotice(direction === 'RIGHT' ? (preview ? 'Sample wishlist liked.' : 'Like sent.') : 'Wishlist passed.');
+    setNotice(direction === 'RIGHT' ? (preview ? 'Sample exchange requested.' : 'Exchange request sent.') : 'Wishlist passed.');
   }
 
   return <section className="deck-view">
@@ -133,7 +158,7 @@ function Deck({ budget, preview = false }: { budget: string; preview?: boolean }
           </> : !error && <p role="status">Loading wishlists…</p>}
         </div>}
       <p className="sr-only" role="status">{notice}</p>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <><p role="alert" className="error">{error}</p><button className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry wishlists</button></>}
     </div>
   </section>;
 }
@@ -141,25 +166,38 @@ function Deck({ budget, preview = false }: { budget: string; preview?: boolean }
 function Matches() {
   const [matches, setMatches] = useState<MatchCard[]>();
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const request = new AbortController();
     void api<MatchCard[]>('/matches', 'GET', undefined, request.signal).then(setMatches).catch(cause => {
       if (!request.signal.aborted) setError(readError(cause));
     });
     return () => request.abort();
-  }, []);
-  return <section className="content-card frost-form">
+  }, [attempt]);
+  return <section className="frost-form form-stack matches-view">
     <h1>Matches</h1>
-    {matches?.map(match => <section key={match.matchId} className="frost-proposal">
-      <p><Link to={'/chat/' + match.matchId}>Open chat · {match.peer.wishlist.map(item => item.name).join(', ')}</Link></p>
-      <p>{match.status === 'CHATTING' ? 'Matched' : match.status === 'LOCKED' ? 'Meetup locked'
-        : match.status === 'COMPLETED' ? 'Completed' : 'Meetup missed'}</p>
-      {match.activeLockId && <p><Link to={'/lock/' + match.activeLockId}>View meetup</Link></p>}
+    {matches?.map(match => <article key={match.matchId} className="content-card form-stack">
+      <div className="match-heading">
+        <span className="gift-icon"><Gift size={19} aria-hidden="true" /></span>
+        <div><h2>Swap partner</h2><p className="muted">{match.status === 'CHATTING' ? 'Matched' : match.status === 'LOCKED' ? 'Meetup confirmed'
+          : match.status === 'COMPLETED' ? 'Completed' : 'Meetup missed'}</p></div>
+      </div>
+      <p>{match.peer.wishlist.map(item => item.name).join(' · ')}</p>
+      <div className="actions">
+        <Link className="button primary" to={'/chat/' + match.matchId}>Open chat <ArrowRight size={16} aria-hidden="true" /></Link>
+        {match.activeLockId && <Link className="button secondary" to={'/lock/' + match.activeLockId}>View meetup</Link>}
+      </div>
       <SafetyActions peer={match.peer.userId} matchId={match.matchId}
         onBlock={() => setMatches(current => current?.filter(entry => entry.matchId !== match.matchId))} />
-    </section>)}
-    {!matches?.length && !error && <p>{matches ? 'A mutual like opens a private chat.' : 'Loading matches…'}</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    </article>)}
+    {!matches && !error && <p className="content-card" role="status">Loading matches…</p>}
+    {matches?.length === 0 && <div className="content-card deck-empty"><Gift size={26} aria-hidden="true" />
+      <h2>No matches yet</h2><p>A mutual exchange request opens a private chat.</p>
+      <Link className="button primary" to="/deck">Discover wishlists</Link>
+    </div>}
+    {error && <div className="content-card"><p className="error" role="alert">{error}</p>
+      <button className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry matches</button>
+    </div>}
   </section>;
 }
 
@@ -171,6 +209,9 @@ function Chat({ actor }: { actor: string }) {
 function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [match, setMatch] = useState<MatchCard>();
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  const [messageStatus, setMessageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [detailsError, setDetailsError] = useState('');
+  const [planning, setPlanning] = useState(false);
   const [meetup, setMeetup] = useState<MeetupState>();
   function applyMeetup(next: MeetupState) {
     setMeetup(current => {
@@ -186,37 +227,63 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const chatLog = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const request = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let messageTimer: ReturnType<typeof setTimeout>;
+    let detailsTimer: ReturnType<typeof setTimeout>;
     let cursor: string | undefined;
-    async function poll() {
+    async function pollMessages() {
       try {
         if (!document.hidden) {
           const path = `/matches/${matchId}/messages${cursor ? '?after=' + encodeURIComponent(cursor) : ''}`;
-          const [page, matches, meetupState] = await Promise.all([
-            api<ThreadMessage[]>(path, 'GET', undefined, request.signal),
+          const page = await api<ThreadMessage[]>(path, 'GET', undefined, request.signal);
+          if (request.signal.aborted) return;
+          setMessageStatus('ready');
+          if (!page.length) return;
+          cursor = page.at(-1)?.id;
+          setMessages(current => [...new Map([...current, ...page].map(item => [item.id, item])).values()]);
+        }
+      } catch (cause) {
+        if (!request.signal.aborted) setMessageStatus('error');
+      } finally {
+        if (!request.signal.aborted) messageTimer = setTimeout(pollMessages, 2000);
+      }
+    }
+    async function pollDetails() {
+      try {
+        if (!document.hidden) {
+          const [matches, meetupState] = await Promise.allSettled([
             api<MatchCard[]>('/matches', 'GET', undefined, request.signal),
             api<MeetupState>(`/matches/${matchId}/meetup`, 'GET', undefined, request.signal),
           ]);
           if (request.signal.aborted) return;
-          applyMeetup(meetupState);
-          setMatch(matches.find(item => item.matchId === matchId));
-          if (page.length) {
-            cursor = page.at(-1)?.id;
-            setMessages(current => [...new Map([...current, ...page].map(item => [item.id, item])).values()]);
-          }
+          if (meetupState.status === 'fulfilled') applyMeetup(meetupState.value);
+          if (matches.status === 'fulfilled') setMatch(matches.value.find(item => item.matchId === matchId));
+          if (meetupState.status === 'rejected') setDetailsError(readError(meetupState.reason));
+          else if (matches.status === 'rejected') setDetailsError(readError(matches.reason));
+          else setDetailsError('');
         }
       } catch (cause) {
-        if (!request.signal.aborted) setError(readError(cause));
+        if (!request.signal.aborted) setDetailsError(readError(cause));
       } finally {
-        if (!request.signal.aborted) timer = setTimeout(poll, 3000);
+        if (!request.signal.aborted) detailsTimer = setTimeout(pollDetails, 5000);
       }
     }
-    void poll();
-    return () => { request.abort(); clearTimeout(timer); };
+    void pollMessages();
+    void pollDetails();
+    return () => {
+      request.abort();
+      clearTimeout(messageTimer);
+      clearTimeout(detailsTimer);
+    };
   }, [matchId]);
+
+  useEffect(() => {
+    if (busy && chatLog.current) chatLog.current.scrollTop = chatLog.current.scrollHeight;
+  }, [busy]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -228,29 +295,46 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
       setMessages(current => current.some(item => item.id === message.id) ? current : [...current, message]);
       setDraft('');
     } catch (cause) { setError(readError(cause)); }
-    finally { setBusy(false); }
+    finally {
+      setBusy(false);
+      composer.current?.focus();
+    }
   }
 
-  return <section className="content-card frost-form">
+  const lockId = meetup?.lockId ?? match?.activeLockId;
+  return <section className="content-card frost-form form-stack">
     <Link to="/matches">All matches</Link>
     <h1>Private chat</h1>
+    <p className="privacy-label"><LockKeyhole size={16} aria-hidden="true" /> Only you and your swap partner can see this chat.</p>
+    {detailsError && <p className="error" role="status">{detailsError} Retrying meetup details…</p>}
+    {match && meetup && <div className="meetup-banner">
+      <CalendarClock size={24} aria-hidden="true" />
+      <div><strong>{lockId ? 'Meetup confirmed' : meetup.draft.meetupTime ? 'Meetup proposal' : 'Plan your exchange'}</strong>
+        {meetup.draft.meetupTime && <p>{displayMeetupTime(meetup.draft.meetupTime)}</p>}</div>
+      {lockId ? <Link className="button secondary" to={'/lock/' + lockId}>View meetup</Link>
+        : <button className="button secondary" aria-expanded={planning} onClick={() => setPlanning(value => !value)}>{planning ? 'Back to chat' : meetup.draft.meetupTime ? 'Review proposal' : 'Plan meetup'}</button>}
+    </div>}
+    {match && meetup && planning && !lockId && <SharedMeetup actor={actor} match={match} state={meetup} apply={applyMeetup} onLater={() => setPlanning(false)} />}
+
     {match && <SafetyActions peer={match.peer.userId} matchId={match.matchId} onBlock={() => navigate('/matches')} />}
     {match && <><p className="notice">{match.icebreaker}</p>
       <details><summary>Partner’s wishlist</summary><ul>{match.peer.wishlist.map((item, index) => <li key={index}>{item.name}</li>)}</ul></details></>}
-    <div className="chat-log" role="log" aria-label="Messages">
+    <div className="chat-log" ref={chatLog} role="log" aria-label="Messages">
+      {messageStatus === 'loading' && <p className="muted" role="status">Loading messages…</p>}
+      {messageStatus === 'error' && <p className="error" role="status">Messages couldn’t refresh. Retrying…</p>}
+      {messageStatus === 'ready' && !messages.length && !busy && <p className="muted">Say hello and talk about your gift exchange.</p>}
       {[...messages].sort((a, b) => a.id.localeCompare(b.id)).map(message => <div className={message.senderId === actor ? 'bubble own' : 'bubble'} key={message.id}>
         <strong>{message.senderId === actor ? 'You' : 'Swap partner'}</strong>
         {'proposalPayload' in message ? <>
           <p>{message.proposalPayload.spotName} · {displayMeetupTime(message.proposalPayload.meetupTime)}</p>
         </> : <p>{message.body}</p>}
       </div>)}
+      {busy && <div className="bubble own"><strong>You</strong><p>{draft}</p><small>Sending…</small></div>}
     </div>
     <form className="composer" onSubmit={send}>
-      <input aria-label="Message" maxLength={1000} value={draft} onChange={event => setDraft(event.target.value)} />
-      <button className="button primary" disabled={!draft.trim() || busy}>Send</button>
+      <input ref={composer} aria-label="Message" maxLength={1000} readOnly={busy} value={draft} onChange={event => setDraft(event.target.value)} />
+      <button className="button primary" disabled={!draft.trim() || busy}>{error ? 'Retry send' : 'Send'}</button>
     </form>
-    {match && meetup && <SharedMeetup actor={actor} match={match} state={meetup} apply={applyMeetup} />}
-    {(meetup?.lockId || match?.activeLockId) && <p><Link to={'/lock/' + (meetup?.lockId ?? match?.activeLockId)}>View locked meetup</Link></p>}
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
 }
@@ -260,8 +344,9 @@ function App() {
   const [profile, setProfile] = useState<Profile | null>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(configured);
-  const [showPreviewGuide, setShowPreviewGuide] = useState(true);
   const navigate = useNavigate();
+  const { pathname, state: routeState } = useLocation();
+  const selfieReturn = typeof routeState?.from === 'string' && /^\/lock\/[^/]+$/.test(routeState.from) ? routeState.from : undefined;
 
   async function load() {
     try {
@@ -282,32 +367,36 @@ function App() {
   useEffect(() => { if (configured) void load(); }, []);
   return <>
     <header className="topbar"><div className="topbar-inner">
-      <div className="brand"><span><Gift size={18} /></span> Giftfold</div>
+      <Link className="brand" to={actor ? '/deck' : '/'}><span><Gift size={18} aria-hidden="true" /></span> Giftfold</Link>
       {actor && <button className="text-button logout" onClick={async () => {
         try { await signOut(); setActor(undefined); setProfile(undefined); navigate('/login'); }
         catch (cause) { setError(readError(cause)); }
       }}>Sign out</button>}
     </div></header>
-    <main className="frost-page">
+    <main className={profile ? 'frost-page signed-in-page' : 'frost-page'}>
       {error && <p className="error" role="alert">{error}</p>}
-      {!configured ? showPreviewGuide
-        ? <GiftfoldGuide onComplete={() => setShowPreviewGuide(false)} finishLabel="Try sample wishlists" />
-        : <><button className="text-button" onClick={() => setShowPreviewGuide(true)}>How it works</button><Deck budget="₹300–₹700" preview /></>
+      {!configured ? <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/preview" element={<GiftfoldGuide onComplete={() => navigate('/preview/deck')} finishLabel="Try sample wishlists" />} />
+          <Route path="/preview/deck" element={<><Link className="text-button" to="/preview">How it works</Link><Deck budget="₹300–₹700" preview /></>} />
+          <Route path="*" element={<Navigate replace to="/" />} />
+        </Routes>
         : loading ? <p role="status">Checking your session…</p>
-        : !actor ? <AuthForm onReady={async () => { await load(); navigate('/deck'); }} />
+        : !actor ? pathname === '/' ? <Landing /> : <AuthForm key={pathname} initialStage={pathname === '/signup' ? 'signup' : 'signin'}
+          onReady={async () => { await load(); navigate('/deck'); }} />
         : profile !== undefined && <>
           {profile && <nav className="frost-nav" aria-label="Giftfold">
             <NavLink to="/deck"><Layers size={17} /> Discover</NavLink>
-            <NavLink to="/matches"><HeartHandshake size={17} /> Matches</NavLink>
+            <NavLink to="/matches" className={/^\/(chat|lock)\//.test(pathname) ? 'active-section' : undefined}><HeartHandshake size={17} /> Matches</NavLink>
             <NavLink to="/onboarding"><ListChecks size={17} /> Wishlist</NavLink>
-            <NavLink to="/guide">How it works</NavLink>
-            <NavLink to="/selfie">Private selfie</NavLink>
+            <NavLink to="/guide"><BookOpen size={17} /> Guide</NavLink>
+            <NavLink to="/selfie"><Camera size={17} /> Selfie</NavLink>
           </nav>}
           <Routes>
             <Route path="/guide" element={<GiftfoldGuide onComplete={() => navigate(profile ? '/deck' : '/onboarding')}
               finishLabel={profile ? 'Back to wishlists' : 'Create my wishlist'} />} />
-            <Route path="/onboarding" element={<Onboarding profile={profile} onSave={value => { setProfile(value); navigate(profile ? '/deck' : '/selfie'); }} />} />
-            <Route path="/selfie" element={profile ? <PrivateSelfie onContinue={() => navigate('/deck')} /> : <Navigate replace to="/guide" />} />
+            <Route path="/onboarding" element={<Onboarding profile={profile} onSave={value => { setProfile(value); navigate('/deck'); }} />} />
+            <Route path="/selfie" element={profile ? <PrivateSelfie returnToMeetup={Boolean(selfieReturn)} onContinue={() => navigate(selfieReturn ?? '/deck')} /> : <Navigate replace to="/guide" />} />
             <Route path="/deck" element={profile ? <Deck budget={budgetLabels[profile.budgetTier]} /> : <Navigate replace to="/guide" />} />
             <Route path="/matches" element={profile ? <Matches /> : <Navigate replace to="/onboarding" />} />
             <Route path="/chat/:matchId" element={profile ? <Chat actor={actor} /> : <Navigate replace to="/onboarding" />} />

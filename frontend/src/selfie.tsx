@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Camera } from 'lucide-react';
+import { Camera, LockKeyhole } from 'lucide-react';
 import { api } from './api';
 
 type Upload = { url: string; fields: Record<string, string> };
@@ -23,7 +23,9 @@ async function prepareSelfie(file: File) {
   }
 }
 
-export function PrivateSelfie({ onContinue }: { onContinue: () => void }) {
+export function PrivateSelfie({ onContinue, returnToMeetup }: { onContinue: () => void; returnToMeetup: boolean }) {
+  const [optedIn, setOptedIn] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [url, setUrl] = useState<string | null>(null);
   const [photo, setPhoto] = useState<File>();
   const [localPreview, setLocalPreview] = useState<string>();
@@ -35,7 +37,8 @@ export function PrivateSelfie({ onContinue }: { onContinue: () => void }) {
     const request = new AbortController();
     void api<{ url: string | null }>('/profile/selfie', 'GET', undefined, request.signal)
       .then(result => { if (!request.signal.aborted) setUrl(result.url); })
-      .catch(() => { if (!request.signal.aborted) setError('Private photo storage is unavailable. You can continue.'); });
+      .catch(() => { if (!request.signal.aborted) setError('Private photo storage is unavailable. You can continue.'); })
+      .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => request.abort();
   }, []);
   useEffect(() => {
@@ -72,11 +75,16 @@ export function PrivateSelfie({ onContinue }: { onContinue: () => void }) {
 
   const preview = localPreview ?? url;
   return <section className="content-card frost-form form-stack">
-    <Camera size={26} aria-hidden="true" />
-    <h1>Add a private selfie</h1>
-    <p>Optional. Your selfie is visible only to you. Giftfold gets your vibe from your wishlist.</p>
+    <div className="selfie-frame"><Camera size={36} aria-hidden="true" /></div>
+    <h1>Save a private keepsake?</h1>
+    <p className="privacy-label"><LockKeyhole size={16} aria-hidden="true" /> Optional. Your selfie is visible only to you.</p>
+    {loading && <p role="status">Checking for your saved selfie…</p>}
     {preview && <img className="selfie-preview" src={preview} alt="Your private selfie preview" />}
-    <label>Choose a selfie<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
+    <label className="adult-check"><input type="checkbox" disabled={busy} checked={optedIn} onChange={event => {
+      setOptedIn(event.target.checked);
+      if (!event.target.checked) setPhoto(undefined);
+    }} /> I want to save a private selfie.</label>
+    {optedIn && <label>Choose a selfie<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
       const file = event.target.files?.[0];
       if (!file) return;
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
@@ -85,11 +93,11 @@ export function PrivateSelfie({ onContinue }: { onContinue: () => void }) {
       }
       setError('');
       setPhoto(file);
-    }} /></label>
+    }} /></label>}
     <div className="actions">
-      <button className="button secondary" disabled={!photo || busy} onClick={() => void update('upload')}>Save private selfie</button>
+      {optedIn && <button className="button primary" disabled={!photo || busy || loading} onClick={() => void update('upload')}>{busy ? 'Saving…' : 'Save private selfie'}</button>}
       {url && <button className="text-button" disabled={busy} onClick={() => void update('remove')}>Remove saved selfie</button>}
-      <button className="button primary" disabled={busy} onClick={onContinue}>Continue to wishlists</button>
+      <button className="button secondary" disabled={busy} onClick={onContinue}>{returnToMeetup ? (url ? 'Back to meetup' : 'Skip and return to meetup') : 'Continue to wishlists'}</button>
     </div>
     {notice && <p role="status">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}

@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { CalendarClock, Check, MapPin } from 'lucide-react';
 import type { Match, MeetupDraft, MeetupState, Spot } from '../../backend/src/contracts';
 import presets from '../../backend/src/spots.json';
 import { api, ApiError } from './api';
@@ -7,19 +8,8 @@ import { displayMeetupTime, earliestMeetupTime, meetupTimeInput, verifiedMeetupT
 
 type Edit = { spot?: Spot; meetupTime?: string; demoMode?: boolean };
 
-function TimeEditor({ value, busy, save }: { value: string | null; busy: boolean; save: (time: string) => void }) {
-  const [time, setTime] = useState(value ? meetupTimeInput(new Date(value)) : '');
-  const valid = verifiedMeetupTime(time);
-  return <form className="form-stack" onSubmit={event => { event.preventDefault(); if (valid) save(valid); }}>
-    <label>Meetup date and time (IST)
-      <input type="datetime-local" min={earliestMeetupTime()} required value={time} onChange={event => setTime(event.target.value)} />
-    </label>
-    <button className="button secondary" disabled={busy || !valid || valid === value}>Save time</button>
-  </form>;
-}
-
-export function SharedMeetup({ actor, match, state, apply }: {
-  actor: string; match: Match; state: MeetupState; apply: (state: MeetupState) => void;
+export function SharedMeetup({ actor, match, state, apply, onLater }: {
+  actor: string; match: Match; state: MeetupState; apply: (state: MeetupState) => void; onLater: () => void;
 }) {
   const { draft, lockId } = state;
   const path = '/matches/' + match.matchId;
@@ -33,17 +23,30 @@ export function SharedMeetup({ actor, match, state, apply }: {
   const [searchError, setSearchError] = useState('');
   const lastQuery = useRef('');
   const [reviewed, setReviewed] = useState<number>();
+  const [editing, setEditing] = useState<{ revision: number; spot: Spot; time: string }>();
+  const validTime = editing && verifiedMeetupTime(editing.time);
+  const changed = editing && (validTime !== draft.meetupTime ||
+    (['spotName', 'spotAddress', 'spotLat', 'spotLng'] as const).some(field => editing.spot[field] !== draft[field]));
+  const stale = editing && editing.revision !== draft.revision;
+  function editProposal() {
+    setEditing({ revision: draft.revision, spot: draft, time: draft.meetupTime ? meetupTimeInput(new Date(draft.meetupTime)) : '' });
+    setReviewed(undefined);
+  }
+  function selectSpot(spot: Spot) {
+    setEditing(current => current && { ...current, spot });
+  }
   const mine = actor === match.userA ? draft.userAConfirmed : draft.userBConfirmed;
   const theirs = actor === match.userA ? draft.userBConfirmed : draft.userAConfirmed;
 
-  async function change(edit?: Edit) {
-    if (inFlight.current || locked) return;
+  async function change(revision: number, edit?: Edit) {
+    if (inFlight.current || locked || revision !== draft.revision) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
     try {
       apply(await api<MeetupState>(path + (edit ? '/meetup' : '/meetup/confirm'), edit ? 'PATCH' : 'POST',
-        { ...edit, revision: draft.revision }));
+        { ...edit, revision }));
+      setEditing(undefined);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setReviewed(undefined);
@@ -72,46 +75,80 @@ export function SharedMeetup({ actor, match, state, apply }: {
     void search(query.trim());
   }
 
-  return <section className="form-stack frost-proposal" aria-label="Shared meetup">
-    <h2>{locked ? 'Locked meetup' : 'Plan a meetup'}</h2>
-    {!locked && <>
-      <p>Choose a well-lit public venue. Tap the map or drag the pin to adjust the meeting point.</p>
-      <form className="form-stack" onSubmit={submitSearch}>
+  return <section className="form-stack frost-proposal meetup-planner" aria-label="Shared meetup">
+    <h2>{locked ? 'Confirmed meetup' : editing ? 'Suggest a meetup' : 'Meetup proposal'}</h2>
+    {!locked && editing && <>
+      <p>Choose a public venue and a time. A new proposal resets both confirmations.</p>
+      <form className="composer" onSubmit={submitSearch}>
         <label>Search near BIT Patna
           <input value={query} maxLength={200} onChange={event => setQuery(event.target.value)} placeholder="Place, address, or category" />
         </label>
         <button className="button secondary" disabled={searching || !query.trim()}>{searching ? 'Searching…' : 'Search places'}</button>
       </form>
       {searchError && <div>
-        <p role="alert">{searchError}</p>
+        <p role="alert" className="error">{searchError}</p>
         <button className="button secondary" onClick={() => void search(lastQuery.current)}>Retry search</button>
       </div>}
       {results && (results.length ? <ul>
         {results.map((spot, index) => <li key={index}>
-          <button className="text-button" disabled={busy} onClick={() => void change({ spot })}>{spot.spotName} · {spot.spotAddress}</button>
+          <button className="text-button" disabled={busy} onClick={() => selectSpot(spot)}>{spot.spotName} · {spot.spotAddress}</button>
         </li>)}
       </ul> : <p role="status">No places found.</p>)}
       <label>Venue shortcuts
-        <select value="" disabled={busy} onChange={event => void change({ spot: presets[Number(event.target.value)] })}>
+        <select value="" disabled={busy} onChange={event => selectSpot(presets[Number(event.target.value)])}>
           <option value="" disabled>Choose a preset</option>
           {presets.map((spot, index) => <option key={spot.spotName} value={index}>{spot.spotName}</option>)}
         </select>
       </label>
+      <p className="muted">You can also tap the map or drag the pin to choose a meeting point.</p>
     </>}
-    <MeetupMap spot={draft} onPin={locked || busy ? undefined : spot => void change({ spot })} />
-    <p><strong>{draft.spotName}</strong> · {draft.spotAddress}</p>
-    <p>{draft.meetupTime ? <time dateTime={draft.meetupTime}>{displayMeetupTime(draft.meetupTime)}</time> : 'Choose a meetup time.'}</p>
-    {!locked && <>
-      <TimeEditor key={draft.meetupTime} value={draft.meetupTime} busy={busy} save={meetupTime => void change({ meetupTime })} />
-      {import.meta.env.VITE_DEMO_MODE_ENABLED === 'true' && <label className="adult-check">
-        <input type="checkbox" disabled={busy} checked={draft.demoMode} onChange={event => void change({ demoMode: event.target.checked })} />
-        Demo mode for this meetup
-      </label>}
-      <p role="status">{mine ? 'You confirmed.' : 'Your confirmation is pending.'} {theirs ? 'Your partner confirmed.' : 'Your partner’s confirmation is pending.'}</p>
-      {!mine && draft.meetupTime && (reviewed === draft.revision ? <>
-        <p>Confirm the displayed pin and time for this meetup.</p>
-        <button className="button primary" disabled={busy || Date.parse(draft.meetupTime) <= Date.now()} onClick={() => void change()}>Confirm meetup</button>
-      </> : <button className="button secondary" disabled={busy || Date.parse(draft.meetupTime) <= Date.now()} onClick={() => setReviewed(draft.revision)}>Review pin and time</button>)}
+    <MeetupMap spot={!locked && editing ? editing.spot : draft} onPin={!locked && editing && !busy ? selectSpot : undefined} />
+    <div className="venue-summary">
+      <MapPin size={20} aria-hidden="true" />
+      <div><strong>{(!locked && editing ? editing.spot : draft).spotName}</strong>
+        <p>{(!locked && editing ? editing.spot : draft).spotAddress}</p></div>
+    </div>
+    {!locked && editing ? <>
+      <form className="form-stack" onSubmit={event => {
+        event.preventDefault();
+        if (validTime && changed && !stale) {
+          const { spotName, spotAddress, spotLat, spotLng } = editing.spot;
+          void change(editing.revision, { spot: { spotName, spotAddress, spotLat, spotLng }, meetupTime: validTime });
+        }
+      }}>
+        <label>Meetup date and time (IST)
+          <input type="datetime-local" min={earliestMeetupTime()} required value={editing.time}
+            onChange={event => setEditing({ ...editing, time: event.target.value })} />
+        </label>
+        {stale && <p className="notice" role="status">A newer proposal arrived. Review it before suggesting changes.</p>}
+        <div className="actions">
+          {!stale && <button className="button primary" disabled={busy || !validTime || !changed}>{busy ? 'Sending…' : 'Send proposal'}</button>}
+          <button type="button" className="button secondary" disabled={busy} onClick={() => setEditing(undefined)}>{stale ? 'View latest proposal' : 'Cancel changes'}</button>
+        </div>
+      </form>
+    </> : <>
+      <div className="venue-summary"><CalendarClock size={20} aria-hidden="true" />
+        <p>{draft.meetupTime ? <time dateTime={draft.meetupTime}>{displayMeetupTime(draft.meetupTime)}</time> : 'No time proposed yet'}</p>
+      </div>
+      {!locked && <>
+        {import.meta.env.VITE_DEMO_MODE_ENABLED === 'true' && <label className="adult-check">
+          <input type="checkbox" disabled={busy} checked={draft.demoMode} onChange={event => void change(draft.revision, { demoMode: event.target.checked })} />
+          Demo mode for this meetup
+        </label>}
+        {draft.meetupTime && <ul className="confirmation-status" aria-label="Confirmations" aria-live="polite">
+          <li>{mine && <Check size={16} aria-hidden="true" />} You · {mine ? 'Confirmed' : 'Pending'}</li>
+          <li>{theirs && <Check size={16} aria-hidden="true" />} Partner · {theirs ? 'Confirmed' : 'Pending'}</li>
+        </ul>}
+        {mine && !theirs && <p>Waiting for your partner. You can return to chat in the meantime.</p>}
+        {!mine && reviewed === draft.revision && <p>Check the pin and time above before confirming.</p>}
+        <div className="actions">
+          {!mine && draft.meetupTime && (reviewed === draft.revision
+            ? <button className="button primary" disabled={busy || Date.parse(draft.meetupTime) <= Date.now()} onClick={() => void change(reviewed)}>{busy ? 'Confirming…' : 'Confirm this proposal'}</button>
+            : <button className="button primary" disabled={busy || Date.parse(draft.meetupTime) <= Date.now()} onClick={() => setReviewed(draft.revision)}>Review to confirm</button>)}
+          <button type="button" className={'button ' + (draft.meetupTime ? 'secondary' : 'primary')} disabled={busy} onClick={editProposal}>{draft.meetupTime ? 'Suggest a change' : 'Propose a venue and time'}</button>
+          <button type="button" className="text-button" disabled={busy} onClick={() => { setReviewed(undefined); onLater(); }}>Reply later</button>
+        </div>
+      </>}
     </>}
     {error && <p role="alert" className="error">{error}</p>}
   </section>;

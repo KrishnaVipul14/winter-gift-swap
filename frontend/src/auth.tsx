@@ -1,11 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { confirmSignUp, confirmResetPassword, resendSignUpCode, resetPassword, signIn, signUp } from 'aws-amplify/auth';
+import { Link } from 'react-router-dom';
 import { ArrowRight, MailCheck } from 'lucide-react';
 
 type Stage = 'signin' | 'signup' | 'verify' | 'reset' | 'newPassword';
 
-export function AuthForm({ onReady }: { onReady: () => Promise<void> }) {
-  const [stage, setStage] = useState<Stage>('signin');
+export function AuthForm({ onReady, initialStage = 'signin' }: {
+  onReady: () => Promise<void>;
+  initialStage?: 'signin' | 'signup';
+}) {
+  const [stage, setStage] = useState<Stage>(initialStage);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -58,7 +62,8 @@ export function AuthForm({ onReady }: { onReady: () => Promise<void> }) {
 
   const labels: Record<Stage, string> = { signin: 'Sign in', signup: 'Create account', verify: 'Verify campus email', reset: 'Send reset code', newPassword: 'Update password' };
   return <form className="auth-form" onSubmit={submit}>
-    <h2>{labels[stage]}</h2>
+    <Link className="text-button auth-back" to="/">Back to Giftfold</Link>
+    <h1>{labels[stage]}</h1>
     <p className="muted"><MailCheck size={17} /> Use your .ac.in or .edu campus email</p>
     <label>Campus email<input type="email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} readOnly={verifying} /></label>
     {verifying && <label>Email code<input required inputMode="numeric" autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value)} /></label>}
@@ -67,7 +72,9 @@ export function AuthForm({ onReady }: { onReady: () => Promise<void> }) {
     {notice && <p role="status">{notice}</p>}
     <button className="button primary" disabled={busy}>{busy ? 'Working…' : labels[stage]} <ArrowRight size={16} /></button>
     <div className="auth-actions">
-      <button className="text-button" type="button" disabled={busy} onClick={() => { setError(''); setNotice(''); setStage(stage === 'signin' ? 'signup' : 'signin'); }}>{stage === 'signin' ? 'Create an account' : 'Back to sign in'}</button>
+      {stage === 'signin' || stage === 'signup'
+        ? <Link className="text-button" to={stage === 'signin' ? '/signup' : '/login'}>{stage === 'signin' ? 'Create an account' : 'Back to sign in'}</Link>
+        : <button className="text-button" type="button" disabled={busy} onClick={() => { setError(''); setNotice(''); setStage('signin'); }}>Back to sign in</button>}
       {stage === 'signin' && <button type="button" className="text-button" disabled={busy} onClick={() => { setError(''); setNotice(''); setStage('reset'); }}>Forgot password?</button>}
       {stage === 'verify' && <button type="button" className="text-button" disabled={busy} onClick={async () => {
         setBusy(true); setError(''); setNotice('');

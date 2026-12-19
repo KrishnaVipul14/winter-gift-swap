@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Cookie, Gamepad2, Gift, Heart, Lamp, Laptop, Pencil, Shirt, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, Cookie, Gamepad2, Gift, HeartHandshake, Lamp, Laptop, Pencil, Shirt, Sparkles, X } from 'lucide-react';
 import type { Card, Wishlist } from '../../backend/src/contracts';
 
 export type Direction = 'LEFT' | 'RIGHT';
@@ -142,12 +142,12 @@ export function SwipeCard({ card, budget, focusOnMount, onChoose }: {
         {card.vibeTags.length > 0 && <div className="tag-list">{card.vibeTags.map((tag, index) => <span key={index}>{tag}</span>)}</div>}
         <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>
         <span ref={pass} className="gesture-stamp stamp-pass" aria-hidden="true">Pass</span>
-        <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">Like</span>
+        <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">Exchange</span>
       </article>
     </div>
     <div className="swipe-actions">
       <button className="button secondary" disabled={busy} onClick={() => void choose('LEFT')}><X size={18} /> Pass</button>
-      <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT')}><Heart size={18} /> Like</button>
+      <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT')}><HeartHandshake size={18} /> Request exchange</button>
     </div>
     <p id="swipe-instructions" className="gesture-hint"><ArrowLeft size={14} aria-hidden="true" /> Swipe or use the buttons <ArrowRight size={14} aria-hidden="true" /></p>
     {error && <p role="alert" className="error">{error}</p>}
