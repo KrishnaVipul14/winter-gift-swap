@@ -75,7 +75,7 @@ export function SharedMeetup({ actor, match, state, apply, onLater }: {
     void search(query.trim());
   }
 
-  return <section className="form-stack frost-proposal meetup-planner" aria-label="Shared meetup">
+  return <section id="shared-meetup" tabIndex={-1} className="form-stack frost-proposal meetup-planner" aria-label="Shared meetup">
     <h2>{locked ? 'Confirmed meetup' : editing ? 'Suggest a meetup' : 'Meetup proposal'}</h2>
     {!locked && editing && <>
       <p>Choose a public venue and a time. A new proposal resets both confirmations.</p>
