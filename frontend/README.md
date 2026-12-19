@@ -17,10 +17,14 @@ Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, 
 
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
 
+## Personal Details availability
+
+If Profile cannot load Personal Details, verify that API Gateway exposes both `GET /profile/details` and `PATCH /profile/details` on the configured stage. After the backend changes reach GitHub, run the manual **Deploy backend** workflow against that branch. A frontend deployment alone does not add API routes.
+
 ## Walkthrough
 
 1. Sign up with a campus email, then verify it. Use two approved accounts on the same domain to test the exchange.
-2. Add three or four wishlist gifts and choose a budget. Edit personal details and the gift budget later from **Profile**.
+2. Add three or four wishlist gifts and choose a budget. Edit personal details from **Profile**. Open **Wishlist** from Profile to update gifts and budget.
 3. Request an exchange from both accounts, then open the private DM from **Matches**.
 4. Open **Meetup** from Matches or the DM. Propose a venue and a future time in IST. Either partner can suggest a change or reply later. The plan locks after both confirm the same revision.
 5. Open check-in and tap **I’m Here** when the check-in window opens. Use the partner’s QR or the copy-and-paste code. After a verified exchange, you can save a private selfie.
