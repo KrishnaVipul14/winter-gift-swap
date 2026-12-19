@@ -17,6 +17,12 @@ Copy the keys from `.env.example` into a local `.env.local` or the Amplify Hosti
 
 Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, the app opens the guided sample deck. The sample deck uses fictional wishlists and runs in the browser. The root Amplify build file builds this app. Configure an SPA rewrite for deep links when hosting it.
 
+## Frontend production build
+
+Amplify installs the frontend from `frontend/package-lock.json`. Keep the direct `react-router` and `react-router-dom` dependencies pinned to the same version: the app imports both packages, including router exports used by `react-router-dom`. Vite deduplicates those packages and Zod so shared backend validators and frontend imports resolve to the frontend installation. The frontend TypeScript config likewise points Zod resolution at `frontend/node_modules`.
+
+To reproduce the frontend-only production build from a clean checkout, run `npm ci`, `npm run typecheck`, and `npm run build` in this directory. The production bundle may report a large-chunk advisory; that advisory does not fail the build.
+
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
 
 ## Required account face check
