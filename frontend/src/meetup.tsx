@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { CalendarClock, Camera, Check, MapPin } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowLeft, CalendarClock, Camera, Check, MapPin } from 'lucide-react';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
 import { MeetupMap } from './meetup-map';
@@ -67,6 +67,8 @@ function Scanner({ onScan, onError }: { onScan: (text: string) => void; onError:
 
 export function LockedMeetup({ actor }: { actor: string }) {
   const { lockId } = useParams();
+  const { state } = useLocation();
+  const meetupPath = typeof state?.meetupPath === 'string' && /^\/chat\/[^/]+\/meetup$/.test(state.meetupPath) ? state.meetupPath : undefined;
   const [lock, setLock] = useState<LockView>();
   const [qr, setQr] = useState<RotatingQr>();
   const [showQr, setShowQr] = useState(false);
@@ -179,7 +181,9 @@ export function LockedMeetup({ actor }: { actor: string }) {
   const open = lock && now < Date.parse(lock.evaluateAt) && (lock.demoMode || now >= Date.parse(lock.meetupTime) - 15 * 60_000);
   const remaining = lock ? Math.max(0, Math.ceil((Date.parse(lock.evaluateAt) - now) / 1000)) : 0;
   return <section className="content-card frost-form form-stack">
-    <Link to="/matches">All matches</Link>
+    <Link className="button secondary page-back" to={meetupPath ?? '/matches'}>
+      <ArrowLeft size={17} aria-hidden="true" /> {meetupPath ? 'Back to meetup' : 'Back to matches'}
+    </Link>
     <h1>Meetup check-in</h1>
     {lock ? <>
       <div className="venue-summary"><MapPin size={20} aria-hidden="true" />

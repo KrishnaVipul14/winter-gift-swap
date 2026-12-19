@@ -16,10 +16,9 @@ import {
 } from 'lucide-react';
 import type { ChatMessage, MeetupState, Spot, ThreadMessage } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
-import { api, configured } from './api';
+import { api, ApiError, configured } from './api';
 import {
   appendLocalPartnerReply,
-  blockLocalMatch,
   getLocalMatches,
   getLocalMeetup,
   getLocalMessages,
@@ -28,6 +27,7 @@ import {
   type MatchCard,
 } from './local-store';
 import { displayMeetupTime, earliestMeetupTime, meetupTimeInput, verifiedMeetupTime } from './meetup-time';
+import { MeetupMap } from './meetup-map';
 import { SafetyActions } from './safety';
 import { SharedMeetup } from './shared-meetup';
 
@@ -38,6 +38,7 @@ const statusMeta: Record<MatchCard['status'], { label: string; tone: string }> =
   LOCKED: { label: 'Meetup Locked', tone: 'locked' },
   COMPLETED: { label: 'Completed', tone: 'completed' },
   GHOSTED: { label: 'Meetup Missed', tone: 'missed' },
+  UNMATCHED: { label: 'Unmatched', tone: 'missed' },
   BLOCKED: { label: 'Blocked', tone: 'missed' },
 };
 
@@ -186,31 +187,13 @@ export function Matches() {
             </Link>
 
             <div className="match-footer">
-              {match.activeLockId && (
-                <Link className="match-meetup text-button" to={'/lock/' + match.activeLockId}>
-                  View locked meetup
-                </Link>
-              )}
+              <Link className="button secondary compact-btn" to={'/chat/' + match.matchId + '/meetup'}>
+                <CalendarClock size={17} aria-hidden="true" /> Meetup
+              </Link>
               <details className="match-options">
                 <summary>Match options</summary>
-                {configured ? (
-                  <SafetyActions
-                    peer={match.peer.userId}
-                    matchId={match.matchId}
-                    onBlock={() => setMatches(current => current?.filter(entry => entry.matchId !== match.matchId))}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => {
-                      blockLocalMatch(match.matchId);
-                      setMatches(getLocalMatches());
-                    }}
-                  >
-                    Remove local match
-                  </button>
-                )}
+                <SafetyActions peer={match.peer.userId} matchId={match.matchId}
+                  onRemove={() => setMatches(current => current?.filter(entry => entry.matchId !== match.matchId))} />
               </details>
             </div>
           </article>
@@ -286,6 +269,7 @@ function LocalMeetupBox({
         catch (cause) { setError(readError(cause)); }
       }}
     >
+      <MeetupMap spot={spots[spotIndex] ?? spots[0]} />
       <h2>{draft.meetupTime ? 'Suggest a different venue or time' : 'Propose a campus meetup'}</h2>
       <label>
         Public campus spot
@@ -372,7 +356,7 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
 
   return <section className="comic-card thread-shell meetup-page">
     <header className="thread-header">
-      <Link className="icon-button" to={chatPath} aria-label="Back to chat"><ArrowLeft size={20} aria-hidden="true" /></Link>
+      <Link className="button secondary compact-btn" to={chatPath}><ArrowLeft size={17} aria-hidden="true" /> Back to chat</Link>
       <h1>Meetup</h1>
     </header>
     {error && <p className="error" role="status">{error} Retrying meetup details…</p>}
@@ -380,13 +364,15 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
     {loaded && !match && <p>This exchange is unavailable.</p>}
     {match && meetup && (lockId ? <>
       <h2>Meetup confirmed</h2>
+      <MeetupMap spot={meetup.draft} />
       <p>{meetup.draft.spotName}</p>
       {meetup.draft.meetupTime && <p>{displayMeetupTime(meetup.draft.meetupTime)}</p>}
-      <Link className="button primary" to={'/lock/' + lockId}>View check-in</Link>
+      <Link className="button primary" to={'/lock/' + lockId} state={{ meetupPath: chatPath + '/meetup' }}>View check-in</Link>
     </> : configured ? (
       <SharedMeetup actor={actor} match={match} state={meetup} apply={applyMeetup} onLater={() => navigate(chatPath)} />
     ) : <>
-      {meetup.draft.meetupTime && <div className="form-stack">
+      {meetup.draft.meetupTime && !localEditing && <div className="form-stack">
+        <MeetupMap spot={meetup.draft} />
         <h2>Proposal sent</h2><p>{meetup.draft.spotName}</p>
         <p>{displayMeetupTime(meetup.draft.meetupTime)}</p>
         {!localEditing && <button className="button secondary" onClick={() => setLocalEditing(true)}>Suggest a change</button>}
@@ -416,6 +402,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   useEffect(() => {
     if (!configured) {
       const localMatch = getLocalMatches().find(m => m.matchId === matchId);
+      if (!localMatch) { navigate('/matches', { replace: true }); return; }
       setMatch(localMatch);
       function refreshLocalMessages() {
         setMessages(getLocalMessages(matchId));
@@ -442,8 +429,10 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
           cursor = page.at(-1)?.id;
           setMessages(current => [...new Map([...current, ...page].map(item => [item.id, item])).values()]);
         }
-      } catch {
-        if (!request.signal.aborted) setMessageStatus('error');
+      } catch (cause) {
+        if (request.signal.aborted) return;
+        if (cause instanceof ApiError && cause.status === 403) { navigate('/matches', { replace: true }); return; }
+        setMessageStatus('error');
       } finally {
         if (!request.signal.aborted) messageTimer = setTimeout(pollMessages, 2000);
       }
@@ -469,7 +458,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
       clearTimeout(messageTimer);
       clearTimeout(detailsTimer);
     };
-  }, [matchId]);
+  }, [matchId, navigate]);
 
   useEffect(() => {
     const log = chatLog.current;
@@ -518,7 +507,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   return (
     <section className="comic-card thread-shell">
       <header className="thread-header">
-        <Link className="icon-button" to="/matches" aria-label="Back to matches">
+        <Link className="icon-button" to="/matches" aria-label="Back to matches" title="Back to matches">
           <ArrowLeft size={20} aria-hidden="true" />
         </Link>
         <span className="exchange-avatar">
@@ -548,10 +537,10 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
           >
             Wishlist {showWishlist ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </button>
-        {configured && <details className="match-options">
+        <details className="match-options">
           <summary>Chat options</summary>
-          <SafetyActions peer={match.peer.userId} matchId={match.matchId} onBlock={() => navigate('/matches')} />
-        </details>}
+          <SafetyActions peer={match.peer.userId} matchId={match.matchId} onRemove={() => navigate('/matches')} />
+        </details>
       </div>}
 
       {showWishlist && match && (

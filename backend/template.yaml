@@ -181,6 +181,18 @@ Resources:
             ApiId: !Ref Api
             Path: "/profile/budget"
             Method: PATCH
+        GetProfileDetails:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile/details"
+            Method: GET
+        UpdateProfileDetails:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile/details"
+            Method: PATCH
         GetSelfie:
           Type: HttpApi
           Properties:
@@ -276,6 +288,12 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: "/locks/{id}/verify-qr"
+            Method: POST
+        Unmatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/unmatch"
             Method: POST
         Blocks:
           Type: HttpApi

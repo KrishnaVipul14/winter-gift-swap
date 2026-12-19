@@ -1,4 +1,4 @@
-import type { Card, ChatMessage, Match, MeetupDraft, MeetupState, Profile, Spot, ThreadMessage, Wishlist } from '../../backend/src/contracts';
+import type { Card, ChatMessage, Match, MeetupDraft, MeetupState, Profile, Spot, ProfileDetails, ThreadMessage, Wishlist } from '../../backend/src/contracts';
 import venueConfig from '../../backend/src/spots.json';
 
 export type MatchCard = Match & { peer: Card };
@@ -27,6 +27,8 @@ interface LocalSessionState {
   actor: string;
   profile: Profile | null;
   deckIds: string[];
+  blockedIds?: string[];
+  profileDetails?: ProfileDetails;
   matches: MatchCard[];
   messages: Record<string, ThreadMessage[]>;
   meetups: Record<string, MeetupState>;
@@ -148,7 +150,7 @@ export function signOutLocal() {
   writeState(null);
 }
 
-export function saveLocalProfile(wishlist: Wishlist, budgetTier: Profile['budgetTier'] = '300_700'): Profile {
+export function saveLocalProfile(wishlist: Wishlist, budgetTier: Profile['budgetTier'] = '300_700', age?: number): Profile {
   const state = readState();
   const actor = state?.actor ?? 'local-student';
   const profile: Profile = {
@@ -163,9 +165,18 @@ export function saveLocalProfile(wishlist: Wishlist, budgetTier: Profile['budget
   };
   if (state) {
     state.profile = profile;
+    if (age !== undefined && !state.profileDetails) state.profileDetails = { displayName: '', age, interests: '' };
     writeState(state);
   }
   return profile;
+}
+
+export function updateLocalDetails(details: ProfileDetails): ProfileDetails {
+  const state = readState();
+  if (!state?.profile) throw new Error('Create your wishlist first.');
+  state.profileDetails = details;
+  writeState(state);
+  return details;
 }
 
 export function updateLocalBudget(budgetTier: Profile['budgetTier']): Profile {
@@ -185,7 +196,7 @@ export function getLocalDeck(): Card[] {
 export function resetLocalDeck(): Card[] {
   const state = readState();
   if (state) {
-    const matchedPeers = new Set(state.matches.map(m => m.peer.userId));
+    const matchedPeers = new Set([...state.matches.map(m => m.peer.userId), ...(state.blockedIds ?? [])]);
     state.deckIds = sampleDeckCards.filter(c => !matchedPeers.has(c.userId)).map(c => c.userId);
     writeState(state);
   }
@@ -194,7 +205,7 @@ export function resetLocalDeck(): Card[] {
 
 export function swipeLocal(targetId: string, direction: 'LEFT' | 'RIGHT'): { matched: boolean; match?: MatchCard } {
   const state = readState();
-  if (!state) return { matched: false };
+  if (!state || state.blockedIds?.includes(targetId)) return { matched: false };
   state.deckIds = state.deckIds.filter(id => id !== targetId);
 
   if (direction === 'RIGHT' && mutualSampleIds.has(targetId)) {
@@ -322,9 +333,13 @@ export function proposeLocalMeetup(matchId: string, spot: Spot, meetupTime: stri
   return next;
 }
 
-export function blockLocalMatch(matchId: string) {
+export function removeLocalMatch(matchId: string, block: boolean) {
   const state = readState();
   if (!state) return;
+  const match = state.matches.find(m => m.matchId === matchId);
+  if (block && match) state.blockedIds = [...new Set([...(state.blockedIds ?? []), match.peer.userId])];
   state.matches = state.matches.filter(m => m.matchId !== matchId);
+  delete state.messages[matchId];
+  delete state.meetups[matchId];
   writeState(state);
 }

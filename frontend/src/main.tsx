@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
-import { ArrowRight, BookOpen, Compass, Gift, ListChecks, MapPin, MessageCircle } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Gift, ListChecks, MapPin, MessageCircle, UserRound } from 'lucide-react';
 import { categories, tiers, type Card, type Profile, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
@@ -21,9 +21,10 @@ import {
 } from './local-store';
 import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
+import { ProfilePage, budgetLabels } from './profile';
 import './style.css';
 
-const budgetLabels = { UNDER_300: 'Under ₹300', '300_700': '₹300–₹700', '700_PLUS': 'Above ₹700' };
+
 const newGift = (): Wishlist[number] => ({ name: '', category: 'OTHER' });
 const readError = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong. Try again.');
 
@@ -33,7 +34,7 @@ function BrandWordmark() {
 
 function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (profile: Profile) => void }) {
   const [wishlist, setWishlist] = useState<Wishlist>(profile?.wishlist ?? [newGift(), newGift(), newGift()]);
-  const [age, setAge] = useState('20');
+  const [age, setAge] = useState('');
   const [confirmed, setConfirmed] = useState(Boolean(profile));
   const [saved, setSaved] = useState<Profile | null>(null);
   const [budget, setBudget] = useState<Profile['budgetTier']>(profile?.budgetTier ?? '300_700');
@@ -49,7 +50,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
         if (saved) {
           onSave(budget === saved.budgetTier ? saved : updateLocalBudget(budget));
         } else {
-          const result = saveLocalProfile(wishlist, budget);
+          const result = saveLocalProfile(wishlist, budget, profile ? undefined : Number(age));
           setSaved(result);
           setBudget(result.budgetTier);
         }
@@ -59,7 +60,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
       if (saved) {
         onSave(budget === saved.budgetTier ? saved : await api<Profile>('/profile/budget', 'PATCH', { budgetTier: budget }));
       } else {
-        const result = await api<Profile>('/profile', 'PUT', { age: Number(age), wishlist });
+        const result = await api<Profile>('/profile', 'PUT', { ...(!profile && { age: Number(age) }), wishlist });
         setSaved(result);
         setBudget(result.budgetTier);
       }
@@ -100,6 +101,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
       ) : (
         <>
           <p className="muted">Campus members see your gifts and vibe tags in the deck. Your age stays private.</p>
+          {!profile && <>
           <label>
             Age
             <input required type="number" min={18} max={100} value={age} onChange={event => setAge(event.target.value)} />
@@ -107,6 +109,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
           <label className="adult-check">
             <input required type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> I confirm I am 18 or older
           </label>
+          </>}
           {wishlist.map((gift, index) => (
             <fieldset key={index} className="form-stack">
               <legend>Gift {index + 1}</legend>
@@ -507,6 +510,7 @@ function App() {
                   <NavLink to="/guide">
                     <BookOpen size={19} /> Guide
                   </NavLink>
+                  <NavLink to="/profile"><UserRound size={19} /> Profile</NavLink>
                 </nav>
               )}
               <Routes>
@@ -554,6 +558,7 @@ function App() {
                     )
                   }
                 />
+                <Route path="/profile" element={profile ? <ProfilePage profile={profile} onBudgetChange={setProfile} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/matches" element={profile ? <Matches /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/chat/:matchId" element={profile ? <Chat actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/chat/:matchId/meetup" element={profile ? <ChatMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />

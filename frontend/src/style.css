@@ -80,7 +80,7 @@ button:disabled { cursor: default; opacity: .55; }
 }
 .topbar-inner {
   min-height: 64px;
-  max-width: 1080px;
+  max-width: 1320px;
   margin: auto;
   padding: .65rem clamp(1rem, 4vw, 2rem);
   display: flex;
@@ -114,7 +114,7 @@ button:disabled { cursor: default; opacity: .55; }
   color: var(--ink);
 }
 
-.frost-page { max-width: 1080px; margin: auto; padding: clamp(1rem, 4vw, 2rem); }
+.frost-page { max-width: 1320px; margin: auto; padding: clamp(1rem, 4vw, 2rem); }
 footer.frost-page { color: var(--muted); font-size: .85rem; text-align: center; }
 
 .frost-nav {
@@ -297,8 +297,8 @@ footer.frost-page { color: var(--muted); font-size: .85rem; text-align: center; 
 }
 
 /* Auth */
-.frost-form, .auth-form { max-width: 610px; margin: auto; }
-.auth-form { display: grid; gap: .95rem; max-width: 470px; position: relative; }
+.frost-form { max-width: 920px; margin: auto; }
+.auth-form { display: grid; margin: auto; gap: .95rem; max-width: 470px; position: relative; }
 .auth-stickers { display: flex; flex-wrap: wrap; gap: .5rem; }
 .comic-sticker {
   display: inline-flex;
@@ -341,7 +341,7 @@ input:focus, select:focus, textarea:focus {
 .adult-check input { width: auto; min-height: auto; box-shadow: none; }
 
 /* Deck & Swipe Cards */
-.deck-view { width: min(100%, 590px); margin-inline: auto; }
+.deck-view { width: min(100%, 1120px); margin-inline: auto; }
 .feed-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; }
 .feed-header h1, .matches-view h1 { font-size: clamp(1.85rem, 4.5vw, 2.4rem); }
 .feed-header p { color: var(--muted); font-size: .92rem; margin-top: .2rem; }
@@ -516,10 +516,11 @@ input:focus, select:focus, textarea:focus {
 .match-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; padding-top: .45rem; border-top: 2px dashed #E0CEB5; }
 .match-options { font-size: .85rem; color: var(--muted); }
 .match-options summary { cursor: pointer; font-weight: 700; }
+.match-footer .match-options[open], .thread-tools .match-options[open] { flex-basis: 100%; }
 
 /* DM Chat Room */
 .thread-shell {
-  max-width: 680px;
+  max-width: 1000px;
   margin: auto;
   display: flex;
   flex-direction: column;
@@ -668,7 +669,7 @@ input:focus, select:focus, textarea:focus {
 .guide-view { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); align-items: start; gap: clamp(1.4rem, 6vw, 3.5rem); }
 .guide-copy h1 { font-size: clamp(2.1rem, 4.5vw, 3.4rem); margin: .35rem 0 .75rem; }
 .guide-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
-.meetup-map { width: 100%; height: clamp(240px, 48vh, 390px); border-radius: 14px; border: var(--border-thin); overflow: hidden; background: #e7e9e1; }
+.meetup-map { display: block; width: 100%; height: clamp(240px, 48vh, 390px); border-radius: 14px; border: var(--border-thin); overflow: hidden; background: #e7e9e1; }
 
 @media (max-width: 680px) {
   .guide-view { grid-template-columns: minmax(0, 1fr); }
@@ -699,4 +700,21 @@ input:focus, select:focus, textarea:focus {
   .thread-header { gap: .45rem; }
   .thread-header .exchange-avatar { display: none; }
   .thread-header .privacy-label { flex-wrap: wrap; }
+}
+
+@media (min-width: 850px) {
+  .feed { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .feed > :not([data-wishlist]) { grid-column: 1 / -1; }
+  .thread-shell .chat-log { min-height: 330px; }
+  .meetup-page .meetup-map { height: min(50vh, 460px); }
+}
+
+.profile-columns { display: grid; align-items: start; gap: 1rem; }
+.profile-panel { padding: clamp(1rem, 3vw, 1.6rem); }
+.profile-panel h2 { font-size: 1.35rem; }
+.profile-panel .text-button { justify-self: start; }
+.page-back { justify-self: start; }
+@media (min-width: 850px) {
+  .profile-columns { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .budget-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

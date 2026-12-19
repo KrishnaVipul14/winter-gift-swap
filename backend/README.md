@@ -1,8 +1,8 @@
 # Giftfold backend
 
-SAM provisions `FrostSwapTable` with the campus, budget, and reputation GSI, a Cognito pool with a pre-signup trigger, and a JWT-authorized HTTP API. The health route is public. Authenticated routes use the JWT subject and derive campus from the verified email domain. Age, email, and the lock HMAC secret are omitted from responses.
+SAM provisions `FrostSwapTable` with the campus, budget, and reputation GSI, a Cognito pool with a pre-signup trigger, and a JWT-authorized HTTP API. The health route is public. Authenticated routes use the JWT subject and derive campus from the verified email domain. The authenticated account can read and edit its name, age, and interests via `GET /profile/details` and `PATCH /profile/details`. Discovery cards omit those details, and responses omit the lock HMAC secret.
 
-Profile tagging and chat icebreakers use Bedrock Nova Lite. A failed tagging response returns the middle budget tier with empty tags and ideas. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counter-proposal supersedes the previous proposal. The recipient can accept a future proposal once. The lock stores the agreed venue and time and starts a Standard Step Functions execution using a deterministic name.
+Profile tagging and chat icebreakers use Bedrock Nova Lite. A failed tagging response returns the middle budget tier with empty tags and ideas. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counterproposal resets both confirmations. The meetup locks only after both partners confirm the same revision. The lock stores the agreed venue and time and starts a Standard Step Functions execution using a deterministic name.
 
 ## Prepare a deployment
 
@@ -21,7 +21,7 @@ The default Bedrock model is the APAC Nova Lite inference profile. Validate that
 | Nescafé, BIT Campus | 25.5945625, 85.087078125. [Campus plus code H3VP+RRG](https://magicpin.in/Patna/Bailey-Square-Mall/Restaurant/Nescafe/store/2064a5b) |
 | Sardar-Ji-Bakhsh Coffee, Airport Road | 25.602195, 85.0914612. [Café map listing](https://www.nearfind.app/listing/sardar-ji-bakhsh-coffee-airport-road-patna-800001) |
 
-The catalog is shared by the browser and Lambda so the accepted proposal always matches a preset. The coordinates are public listing pins. Verify the exact meeting point on a phone before using it for the later GPS check-in.
+The browser and Lambda share the preset catalog. The planner also supports venue search and pin placement with the configured map. The coordinates are public listing pins. Verify the exact meeting point on a phone before using it for the later GPS check-in.
 
 ## Private selfies
 
@@ -33,7 +33,7 @@ Use a dedicated demo pool/stack configuration. Set the approved demo domain in t
 
 ## Trust workflow and local integration testing
 
-The state machine waits until evaluation, branches by outcome, and finalizes. The apply task re-reads the lock and atomically writes the outcome, participant reputation, match status, and inbox pointers. A retry cannot apply a reputation change twice. Check-in stores presence and timestamp. QR verifies the other participant’s HMAC against the current or previous 60-second bucket. Private reports are stored for review. Blocking hides the match and cancels an active lock without a score change.
+The state machine waits until evaluation, branches by outcome, and finalizes. The apply task re-reads the lock and atomically writes the outcome, participant reputation, match status, and inbox pointers. A retry cannot apply a reputation change twice. Check-in stores presence and timestamp. QR verifies the other participant’s HMAC against the current or previous 60-second bucket. Private reports are stored for review. The `POST /matches/{id}/unmatch` route closes the DM and cancels an active lock without a score change. Optional blocks and reports are stored in the same transaction.
 
 With DynamoDB Local running on port 8187, run the complete backend suite:
 
@@ -42,10 +42,10 @@ DYNAMODB_ENDPOINT=http://127.0.0.1:8187 AWS_REGION=ap-south-1 \
   AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local npm test
 ```
 
-The added integration test uses a temporary table and tests privacy, recipient-only locking, retry behavior, all four reputation outcomes, and blocking. Without a local endpoint, the pure tests still run.
+The added integration test uses a temporary table and tests privacy, revision-based locking, retry behavior, all four reputation outcomes, blocking, and unmatching. Without a local endpoint, the pure tests still run.
 
 Set SAM parameters `DemoModeEnabled` and `AllowDemoBypass` only for the judge stage. The frontend must enable the corresponding demo controls at build time. `RequireBothQrDirections` toggles the one-scan default.
 
 ## Deployment verification
 
-From two separate browser sessions, verify Cognito email confirmation, fallback on Bedrock failure, discovery, reciprocal swipes, private chat, counter-proposal, and recipient-only lock. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.
+From two separate browser sessions, verify Cognito email confirmation, fallback on Bedrock failure, discovery, reciprocal swipes, private chat, counter-proposal, and same-revision confirmation from both partners. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.
