@@ -21,7 +21,7 @@ Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, 
 
 Amplify installs the frontend from `frontend/package-lock.json`. Keep the direct `react-router` and `react-router-dom` dependencies pinned to the same version: the app imports both packages, including router exports used by `react-router-dom`. Vite deduplicates those packages and Zod so shared backend validators and frontend imports resolve to the frontend installation. The frontend TypeScript config likewise points Zod resolution at `frontend/node_modules`.
 
-To reproduce the frontend-only production build from a clean checkout, run `npm ci`, `npm run typecheck`, and `npm run build` in this directory. The production bundle may report a large-chunk advisory; that advisory does not fail the build.
+To reproduce the frontend-only production build from a clean checkout, run `npm ci`, `npm run check`, and `npm run build` in this directory. The production bundle may report a large-chunk advisory; that advisory does not fail the build.
 
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
 
@@ -31,7 +31,7 @@ After sign-in, the app checks account verification before loading a profile. Acc
 
 ## Personal Details availability
 
-If Profile cannot load Personal Details, verify that API Gateway exposes both `GET /profile/details` and `PATCH /profile/details` on the configured stage. After the backend changes reach GitHub, run the manual **Deploy backend** workflow against that branch. A frontend deployment alone does not add API routes.
+If Profile cannot load Personal Details, verify that API Gateway exposes both `GET /profile/details` and `PATCH /profile/details` on the configured stage. Backend changes pushed to `main` deploy automatically through **Deploy backend**; manual dispatch remains available. The workflow smoke-checks face-check routes and CORS after deployment. A frontend deployment alone does not add API routes, and a missing deployed route can surface as a browser CORS error.
 
 ## Walkthrough
 

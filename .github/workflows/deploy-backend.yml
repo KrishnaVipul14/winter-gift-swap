@@ -1,6 +1,11 @@
 name: Deploy backend
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,12 +19,20 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::587663518080:role/GiftfoldGitHubActionsDeploy' }}
+      FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN || 'https://winter-gift-swap.amplify.app' }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Check deployment configuration
+        run: |
+          : "${AWS_DEPLOY_ROLE_ARN:?Set the AWS_DEPLOY_ROLE_ARN repository variable}"
+          : "${FRONTEND_ORIGIN:?Set the FRONTEND_ORIGIN repository variable}"
 
       - run: npm ci --prefix backend
       - run: npm --prefix backend run check
@@ -30,23 +43,25 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Test face detection handler
+        run: python3 -m unittest discover -s backend/src/face-check -p 'test_*.py'
+
       - uses: aws-actions/setup-sam@v3
 
       - name: Build SAM artifacts
         working-directory: backend
         run: |
           export PATH="$PWD/node_modules/.bin:$PATH"
+          sam validate --lint --template-file template.yaml --region ap-south-1
           sam build --template-file template.yaml
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-to-assume: ${{ env.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ap-south-1
 
       - name: Deploy SAM stack
         working-directory: backend
-        env:
-          FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
         run: |
           : "${FRONTEND_ORIGIN:?Set the FRONTEND_ORIGIN GitHub variable}"
           sam deploy --template-file .aws-sam/build/template.yaml \
@@ -59,5 +74,4 @@ jobs:
         run: |
           api_url="$(aws cloudformation describe-stacks --stack-name frostswap \
             --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue | [0]" --output text)"
-          curl --fail --silent --show-error --retry 4 --retry-all-errors --max-time 15 "$api_url/health" \
-            | jq -e '.status == "ok"'
+          python3 backend/scripts/verify-deployment.py --api-url "$api_url" --origin "$FRONTEND_ORIGIN"
