@@ -60,6 +60,14 @@ From two separate browser sessions, verify Cognito email confirmation, fallback 
 
 ## Shared meetup keepsakes
 
+## Meetup reviews and repeat planning
+
+`GET /locks/{id}/review` and `POST /locks/{id}/review` require an authenticated participant and a verified exchange or an evaluated `BOTH_PRESENT_NO_QR` completion. The five responses cover punctuality, communication, respect, energy, and an overall 1–5 rating. A participant has one immutable review per lock; duplicate saves are idempotent. Review metadata is stored in DynamoDB under the recipient `USER` partition with sort key `REVIEW#<lockId>#<actorId>`. Community cards aggregate average rating and review count; computed energy uses each unique partner's latest review. Individual answers are not disclosed. Structured feedback is retained for future matching model improvements and does not currently alter AI training or existing ranking.
+
+`POST /locks/{id}/repeat` is available only after `VERIFIED_SWAP` or evaluated `BOTH_PRESENT_NO_QR` completion. It reopens the same match chat with a fresh meetup plan, resets venue and time confirmations, and requires both participants to confirm. Previous lock and review records remain intact. Deploy the backend to expose these review and repeat routes before releasing the frontend.
+
+## Shared meetup keepsakes
+
 `GET`, `POST`, and `DELETE /locks/{id}/keepsakes` require authenticated meetup membership. GET returns both available photos with uploader IDs and 120-second signed URLs. POST requires a verified exchange and grants a JPEG upload of at most 1 MB for the authenticated caller. DELETE removes only the caller's photo. Participant access remains available after completion.
 
 Photos use `keepsakes/{meetupId}/{uploaderId}.jpg` in the existing private bucket, separately from owner-only profile selfies. No database migration is required. The check-in page refreshes previews every 15 seconds and after mutations, with photo failures isolated from check-in controls.

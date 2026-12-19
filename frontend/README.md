@@ -2,6 +2,8 @@
 
 A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and unmatch with optional block and report.
 
+Discover presents one full swipe card with two stacked previews and a card count. Guide practice uses stacked cards and keeps its existing navigation. After a verified exchange or an evaluated completion where both partners were present without QR, the meetup screen offers an optional five-question review covering punctuality, communication, respect, energy, and an overall 1–5 rating. **Later** defers the review; a review prompt appears on the next eligible completion. Community cards show aggregate rating and count, never individual answers. Repeat meetup planning is available after eligible completion.
+
 ## Connect the app
 
 Copy the keys from `.env.example` into a local `.env.local` or the Amplify Hosting build environment:

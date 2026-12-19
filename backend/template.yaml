@@ -208,6 +208,24 @@ Resources:
             ApiId: !Ref Api
             Path: /profile/vibe
             Method: PUT
+        GetMeetupReview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/review
+            Method: GET
+        SaveMeetupReview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/review
+            Method: POST
+        RepeatMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/repeat
+            Method: POST
         GetProfile:
           Type: HttpApi
           Properties:

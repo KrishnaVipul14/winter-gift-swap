@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarClock, Check, MapPin } from 'lucide-react';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
 import { MeetupKeepsakes } from './keepsakes';
+import { MeetupFeedback } from './meetup-review';
 import { MeetupMap } from './meetup-map';
 import { displayMeetupTime } from './meetup-time';
 
@@ -224,6 +225,9 @@ export function LockedMeetup({ actor }: { actor: string }) {
         </>}
         {lock.qrVerified && <p className="notice">Exchange verified.</p>}
       </>}
+      {(lock.status !== 'CANCELLED' && (lock.qrVerified || lock.outcome === 'VERIFIED_SWAP' || lock.outcome === 'BOTH_PRESENT_NO_QR')) &&
+        <MeetupFeedback key={'review-' + lock.lockId + actor} lockId={lock.lockId}
+          completed={lock.outcome === 'VERIFIED_SWAP' || lock.outcome === 'BOTH_PRESENT_NO_QR'} />}
       {(lock.qrVerified || lock.outcome === 'VERIFIED_SWAP') && <MeetupKeepsakes key={lock.lockId + actor} lockId={lock.lockId} actor={actor} />}
     </> : !error && <p role="status">Loading meetup…</p>}
     {notice && <p role="status" className="notice">{notice}</p>}

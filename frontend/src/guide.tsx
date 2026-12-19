@@ -49,13 +49,17 @@ export function GiftfoldGuide({ onComplete, finishLabel }: { onComplete: () => v
         <button className="text-button" onClick={onComplete}>Skip guide</button>
       </div>
     </div>
-    {step < 2 ? <div className="guide-practice">
+    {step < 2 ? <div className="guide-practice wishlist-deck">
+      <div className="deck-underlay deck-underlay-2" aria-hidden="true"><span>A little something thoughtful</span></div>
+      <div className="deck-underlay deck-underlay-1" aria-hidden="true"><span>Another campus wishlist</span></div>
+      <div className="deck-front">
       <SwipeCard key={step + '-' + practiceRound} card={practice} budget="Practice card" focusOnMount={step === 1} onChoose={async direction => {
         const expected = step === 0 ? 'LEFT' : 'RIGHT';
         setFeedback(direction === expected ? (step === 0 ? 'Passed. You can move to the next step.' : 'Exchange requested. A mutual request opens a DM.')
           : (step === 0 ? 'That requests an exchange. Try Pass to practice this step.' : 'That passes the wishlist. Try Request exchange.'));
         setPracticeRound(current => current + 1);
       }} />
+      </div>
       <p className="guide-feedback" role="status">{feedback || 'Practice here, then choose Next when you’re ready.'}</p>
     </div> : <aside className="content-card guide-example">
       {StepIcon && <StepIcon size={31} aria-hidden="true" />}

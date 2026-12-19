@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
 import { icebreaker, generateVibe } from './ai';
-import { vibeEditInput, blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
+import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
 import { compatibleBudgets } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
@@ -136,6 +136,33 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
           return failure(409, 'EXCHANGE_UNVERIFIED', 'Verify the exchange before uploading a keepsake.');
         }
         return json(200, await keepsakeUpload(lock.lockId, id));
+      }
+      case 'GET /locks/{id}/review':
+      case 'POST /locks/{id}/review':
+      case 'POST /locks/{id}/repeat': {
+        const lock = await store.getLock(event.pathParameters?.id ?? '');
+        if (!lock || (lock.userA !== id && lock.userB !== id)) return failure(403, 'FORBIDDEN', 'This meetup is available to its participants.');
+        const match = await store.getMatch(lock.matchId);
+        if (!match || store.matchClosed(match)) return failure(403, 'FORBIDDEN', 'This exchange is closed.');
+        if (event.routeKey.endsWith('/repeat')) {
+          if (lock.status === 'CANCELLED' || !lock.outcome || !['VERIFIED_SWAP', 'BOTH_PRESENT_NO_QR'].includes(lock.outcome)) {
+            return failure(409, 'MEETUP_INCOMPLETE', 'Complete this meetup before planning another.');
+          }
+          if (match.activeLockId !== lock.lockId) return json(200, { matchId: match.matchId });
+          await store.repeatMeetup(match, lock);
+          return json(200, { matchId: match.matchId });
+        }
+        if (!store.reviewEligible(lock)) return failure(409, 'MEETUP_INCOMPLETE', 'Complete the meetup before leaving feedback.');
+        if (event.routeKey.startsWith('POST')) {
+          const review = meetupReviewInput.parse(body);
+          try { await store.saveMeetupReview(lock, id, review); }
+          catch (cause) {
+            if (!(cause instanceof Error) || cause.name !== 'TransactionCanceledException') throw cause;
+            const saved = await store.meetupReview(lock, id);
+            if (!saved.review) return failure(409, 'REVIEW_CHANGED', 'The exchange changed. Reload and try again.');
+          }
+        }
+        return json(200, await store.meetupReview(lock, id));
       }
       case 'GET /locks/{id}': {
         const lock = await store.lockForParticipant(event.pathParameters?.id ?? '', id);
