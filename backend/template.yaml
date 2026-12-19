@@ -137,7 +137,7 @@ Resources:
               Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
-              Resource: !Sub '${Selfies.Arn}/selfies/*'
+              Resource: [!Sub '${Selfies.Arn}/selfies/*', !Sub '${Selfies.Arn}/keepsakes/*']
             - Effect: Allow
               Action: s3:ListBucket
               Resource: !GetAtt Selfies.Arn
@@ -193,6 +193,24 @@ Resources:
             ApiId: !Ref Api
             Path: "/profile/details"
             Method: PATCH
+        GetKeepsakes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/keepsakes
+            Method: GET
+        UploadKeepsake:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/keepsakes
+            Method: POST
+        RemoveKeepsake:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/keepsakes
+            Method: DELETE
         GetSelfie:
           Type: HttpApi
           Properties:

@@ -63,3 +63,5 @@ export type LockView = Spot & {
   userACheckedIn: boolean;
   userBCheckedIn: boolean;
 };
+
+export type Keepsakes = { photos: { uploaderId: string; url: string }[]; expiresInSec: number };
