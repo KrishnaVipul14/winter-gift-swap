@@ -23,6 +23,7 @@ import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfilePage } from './profile';
 import { budgetLabels, WishlistBudget } from './budget';
+import { LegalPage, legalPages } from './legal';
 import './style.css';
 
 
@@ -359,6 +360,8 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
 }
 
 function App() {
+  const location = useLocation();
+  const legalPath = Object.hasOwn(legalPages, location.pathname) ? location.pathname as keyof typeof legalPages : undefined;
   const [actor, setActor] = useState<string>();
   const [profile, setProfile] = useState<Profile | null>();
   const [matchCount, setMatchCount] = useState(0);
@@ -458,7 +461,7 @@ function App() {
             {error}
           </p>
         )}
-        {loading ? (
+        {legalPath ? <LegalPage path={legalPath} /> : loading ? (
           <p className="comic-card" role="status">
             Checking your session…
           </p>
@@ -579,7 +582,7 @@ function App() {
           )
         )}
       </main>
-      <footer className="frost-page">
+      <footer className="frost-page"><nav aria-label="Legal">{Object.entries(legalPages).map(([path, page]) => <Link key={path} to={path} style={{ marginRight: '1rem' }}>{page.title}</Link>)}</nav>
         <p className="muted">Device location is checked only when you tap I’m Here and is never stored.</p>
       </footer>
     </>

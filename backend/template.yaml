@@ -259,6 +259,12 @@ Resources:
             ApiId: !Ref Api
             Path: "/matches/{id}/meetup/confirm"
             Method: POST
+        RejectMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/meetup/reject"
+            Method: POST
         SearchPlaces:
           Type: HttpApi
           Properties:

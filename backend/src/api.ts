@@ -111,6 +111,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       case 'GET /matches/{id}/places':
       case 'GET /matches/{id}/meetup':
       case 'PATCH /matches/{id}/meetup':
+      case 'POST /matches/{id}/meetup/reject':
       case 'POST /matches/{id}/meetup/confirm': {
         const matchId = event.pathParameters?.id ?? '';
         const forbidden = () => failure(403, 'FORBIDDEN', 'This match is available to its participants.');
@@ -135,7 +136,18 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
             const updated = await store.editMeetup(match, draft, { ...spot, ...(meetupTime && { meetupTime }), ...(demoMode !== undefined && { demoMode }) });
             return json(200, { draft: updated });
           } catch (error) {
-            if (store.isConditional(error)) return conflict();
+            if (store.isConditional(error) || (error instanceof Error && error.name === 'TransactionCanceledException')) return conflict();
+            throw error;
+          }
+        }
+
+        if (event.routeKey === 'POST /matches/{id}/meetup/reject') {
+          const { revision } = meetupConfirmInput.parse(body);
+          const draft = await store.meetupDraft(match, campus);
+          if (match.status !== 'CHATTING' || match.activeLockId || draft.revision !== revision) return conflict();
+          try { return json(200, { draft: await store.rejectMeetup(match, draft, campus) }); }
+          catch (error) {
+            if (store.isConditional(error) || (error instanceof Error && error.name === 'TransactionCanceledException')) return conflict();
             throw error;
           }
         }

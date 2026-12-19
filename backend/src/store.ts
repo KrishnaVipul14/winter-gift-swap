@@ -183,9 +183,9 @@ export async function messages(id: string, after?: string) {
     ExpressionAttributeValues: { ':match': matchKey(id), ':prefix': 'MSG#' }, ConsistentRead: true, Limit: 100,
     ...(after && { ExclusiveStartKey: { PK: matchKey(id), SK: 'MSG#' + after } }),
   }));
-  return (page.Items ?? []).map(({ id, senderId, body, createdAt, type, proposalPayload }) => type === 'SWAP_PROPOSAL'
+  return (page.Items ?? []).map(({ id, senderId, body, createdAt, type, proposalPayload, meetupPayload, event }) => type === 'SWAP_PROPOSAL'
     ? { id, senderId, createdAt, type, proposalPayload }
-    : { id, senderId, body, createdAt }) as ThreadMessage[];
+    : type === 'MEETUP' ? { id, senderId, createdAt, type, meetupPayload, event } : { id, senderId, body, createdAt }) as ThreadMessage[];
 }
 export async function addMessage(id: string, message: ChatMessage) {
   await db.send(new TransactWriteCommand({ TransactItems: [
@@ -275,8 +275,25 @@ export async function editMeetup(match: Match, draft: MeetupDraft, changes: Part
   updated.revision++;
   updated.userAConfirmed = false;
   updated.userBConfirmed = false;
-  await db.send(new UpdateCommand(meetupUpdate(match, updated)));
+  await saveMeetupEvent(match, updated, 'UPDATED');
   return updated;
+}
+
+async function saveMeetupEvent(match: Match, draft: MeetupDraft, event: 'UPDATED' | 'REJECTED') {
+  const createdAt = new Date().toISOString();
+  const id = createdAt + '#' + randomUUID();
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { Update: meetupUpdate(match, draft) },
+    { Put: { TableName: table(), Item: { PK: matchKey(match.matchId), SK: 'MSG#' + id,
+      id, createdAt, senderId: 'SYSTEM', type: 'MEETUP', event, meetupPayload: draft } } },
+  ] }));
+}
+
+export async function rejectMeetup(match: Match, draft: MeetupDraft, campus: Spot) {
+  const next: MeetupDraft = { ...campus, meetupTime: null, revision: draft.revision + 1,
+    userAConfirmed: false, userBConfirmed: false, demoMode: false };
+  await saveMeetupEvent(match, next, 'REJECTED');
+  return next;
 }
 
 export async function confirmMeetup(match: Match, draft: MeetupDraft, actor: string) {

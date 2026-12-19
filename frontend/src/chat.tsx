@@ -385,6 +385,8 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
 
 function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [match, setMatch] = useState<MatchCard>();
+  const [meetup, setMeetup] = useState<MeetupState>();
+  const [actionBusy, setActionBusy] = useState(false);
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [messageStatus, setMessageStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [showWishlist, setShowWishlist] = useState(false);
@@ -441,7 +443,8 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
     async function pollDetails() {
       try {
         if (!document.hidden) {
-          const matches = await api<MatchCard[]>('/matches', 'GET', undefined, request.signal);
+          const [matches, state] = await Promise.all([api<MatchCard[]>('/matches', 'GET', undefined, request.signal), api<MeetupState>(`/matches/${matchId}/meetup`, 'GET', undefined, request.signal)]);
+          if (!request.signal.aborted) setMeetup(state);
           if (!request.signal.aborted) setMatch(matches.find(item => item.matchId === matchId));
         }
       } catch {
@@ -464,6 +467,16 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
     const log = chatLog.current;
     if (log && followMessages.current) log.scrollTop = log.scrollHeight;
   }, [busy, messages.length, partnerTyping]);
+
+  async function meetupAction(action: 'confirm' | 'reject', revision: number) {
+    if (actionBusy) return;
+    setActionBusy(true); setError('');
+    try { setMeetup(await api<MeetupState>(`/matches/${matchId}/meetup/${action}`, 'POST', { revision })); }
+    catch (cause) {
+      setError(readError(cause));
+      try { setMeetup(await api<MeetupState>(`/matches/${matchId}/meetup`)); } catch { /* Poll retries. */ }
+    } finally { setActionBusy(false); }
+  }
 
   async function sendText(text: string) {
     const clean = text.trim();
@@ -587,10 +600,18 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
           return (
             <div className={own ? 'bubble own' : 'bubble'} key={message.id}>
               <div className="bubble-head">
-                <strong>{own ? 'You' : 'Swap partner'}</strong>
+                <strong>{'meetupPayload' in message ? 'System' : own ? 'You' : 'Swap partner'}</strong>
                 <span className="bubble-time">{formatMessageTime(message.createdAt)}</span>
               </div>
-              {'proposalPayload' in message ? (
+              {'meetupPayload' in message ? <>
+                <p>{message.event === 'REJECTED' ? 'Meetup cancelled and reset.' : 'Meetup created or updated.'}</p>
+                {message.event === 'UPDATED' && <>
+                  <p>{message.meetupPayload.spotName} · {message.meetupPayload.meetupTime ? displayMeetupTime(message.meetupPayload.meetupTime) : 'Time not selected'}</p>
+                  <button className="button secondary" disabled={actionBusy || !meetup || Boolean(meetup.lockId || match?.activeLockId) || match?.status !== 'CHATTING' || meetup.draft.revision !== message.meetupPayload.revision || !meetup.draft.meetupTime || Date.parse(meetup.draft.meetupTime) <= Date.now() || (actor === match?.userA ? meetup.draft.userAConfirmed : meetup.draft.userBConfirmed)} onClick={() => void meetupAction('confirm', message.meetupPayload.revision)}>Confirm</button>
+                  <button className="button secondary" disabled={actionBusy || !meetup || Boolean(meetup.lockId || match?.activeLockId) || match?.status !== 'CHATTING' || meetup.draft.revision !== message.meetupPayload.revision} onClick={() => void meetupAction('reject', message.meetupPayload.revision)}>Reject</button>
+                </>}
+                <Link to={meetupPath}>Details</Link>
+              </> : 'proposalPayload' in message ? (
                 <p><Link to={meetupPath}>Meetup proposal</Link> · {message.proposalPayload.spotName}</p>
               ) : (
                 <p>{message.body}</p>
