@@ -1,6 +1,13 @@
-export const tiers = ['UNDER_300', '300_700', '700_PLUS'] as const;
+export const tiers = ['UNDER_300', '300_700', '700_1000', '1000_1500', '1500_PLUS', '700_PLUS'] as const;
 export const categories = ['BOOKS', 'STATIONERY', 'SNACKS', 'TECH', 'WINTERWEAR', 'BEAUTY', 'GAMES', 'DECOR', 'OTHER'] as const;
 export type BudgetTier = typeof tiers[number];
+export function budgetGroup(tier: BudgetTier): BudgetTier {
+  return tier === 'UNDER_300' || tier === '300_700' ? tier : '700_PLUS';
+}
+export function compatibleBudgets(a: BudgetTier, b: BudgetTier) {
+  return a === b || ((a === '700_PLUS' || b === '700_PLUS') && budgetGroup(a) === budgetGroup(b));
+}
+export type ProfileDetails = { displayName: string; age: number; interests: string };
 export type Wishlist = { name: string; category: typeof categories[number] }[];
 export type Profile = {
   userId: string;
@@ -18,7 +25,7 @@ export type Match = {
   matchId: string;
   userA: string;
   userB: string;
-  status: 'CHATTING' | 'LOCKED' | 'COMPLETED' | 'GHOSTED' | 'BLOCKED';
+  status: 'CHATTING' | 'LOCKED' | 'COMPLETED' | 'GHOSTED' | 'BLOCKED' | 'UNMATCHED';
   activeLockId?: string;
   createdAt: string;
   icebreaker: string;

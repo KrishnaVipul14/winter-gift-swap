@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CreateTableCommand, DeleteTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambda';
 import { handler } from './api';
 import type { LockView, Outcome, ProposalMessage, Spot, Wishlist } from './contracts';
@@ -154,6 +154,34 @@ test('local DynamoDB exercises the four atomic outcomes, presence privacy, and b
         const profiles = await Promise.all([store.getProfile(userA), store.getProfile(userB)]);
         assert.deepEqual(profiles.map(profile => profile?.repScore), scenario.scores);
       }
+
+      const ended = await fixture();
+      const detailsRoute = '/profile/details';
+      const blank = await call(ended.userA, `GET ${detailsRoute}`);
+      assert.equal(blank.body.displayName, '');
+      const details = { displayName: 'Campus Swapper', age: 22, interests: 'Board games' };
+      assert.equal((await call(ended.userA, `PATCH ${detailsRoute}`, undefined, details)).status, 200);
+      assert.deepEqual((await call(ended.userA, `GET ${detailsRoute}`)).body, details);
+      assert.equal((await call(ended.userB, `GET ${detailsRoute}`)).body.displayName, '');
+      assert.equal('displayName' in (await call(ended.userA, 'GET /profile')).body, false);
+      assert.equal((await call(ended.userA, `PATCH ${detailsRoute}`, undefined, { ...details, displayName: 'Updated Name' })).status, 200);
+      assert.equal((await store.getProfile(ended.userA))?.displayName, 'Updated Name');
+      const unmatch = 'POST /matches/{id}/unmatch';
+      assert.equal((await call(ended.userA, unmatch, ended.matchId, {})).status, 200);
+      assert.equal((await store.getMatch(ended.matchId))?.status, 'UNMATCHED');
+      assert.equal(await store.blocked(ended.userA, ended.userB), false);
+      assert.equal((await store.getLock(ended.lock.lockId))?.status, 'CANCELLED');
+      assert.deepEqual(await store.matches(ended.userA), []);
+      assert.equal((await call(ended.userB, 'GET /matches/{id}/messages', ended.matchId)).status, 403);
+      const options = { block: true, report: { reason: 'OTHER', details: 'Integration test' } };
+      assert.equal((await call(ended.userB, unmatch, ended.matchId, options)).status, 200);
+      assert.equal((await call(ended.userB, unmatch, ended.matchId, options)).status, 200);
+      assert.equal(await store.blocked(ended.userA, ended.userB), true);
+      const reports = await doc.send(new ScanCommand({ TableName: table,
+        FilterExpression: 'begins_with(PK, :prefix) AND matchId = :match',
+        ExpressionAttributeValues: { ':prefix': 'REPORT#', ':match': ended.matchId },
+      }));
+      assert.equal(reports.Count, 1);
 
       const { userA, userB, lock, matchId } = await fixture();
       process.env.SELFIE_BUCKET = 'frostswap-integration-selfies';

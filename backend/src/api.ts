@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
 import { icebreaker, tagWishlist } from './ai';
-import { blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileInput, reportInput, spotSchema, swipeInput, userId, verifyQrInput } from './validation';
+import { blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
+import { compatibleBudgets } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
 import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
@@ -38,12 +39,15 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     const body: unknown = event.body ? JSON.parse(event.body) : undefined;
     if (event.routeKey === 'PUT /profile') {
       const input = profileInput.parse(body);
-      if (input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
+      if (input.age !== undefined && input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const profile = await store.getProfile(id);
+      const age = input.age ?? profile?.age;
+      if (age === undefined) return failure(400, 'INVALID_INPUT', 'Enter your age.');
+      if (age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const now = new Date().toISOString();
       const updated = {
-        userId: id, email: identity.email, campus: identity.domain, age: input.age, wishlist: input.wishlist,
-        ...await tagWishlist(input.wishlist), repScore: profile?.repScore ?? 100, verifiedSwaps: profile?.verifiedSwaps ?? 0,
+        ...profile, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
+        ...await tagWishlist(input.wishlist), ...(profile && { budgetTier: profile.budgetTier }), repScore: profile?.repScore ?? 100, verifiedSwaps: profile?.verifiedSwaps ?? 0,
         priorityBoost: profile?.priorityBoost ?? false, createdAt: profile?.createdAt ?? now, updatedAt: now,
       };
       await store.saveProfile(updated, profile);
@@ -56,6 +60,13 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     switch (event.routeKey) {
       case 'GET /profile':
         return json(200, store.publicProfile(profile));
+      case 'GET /profile/details':
+        return json(200, store.profileDetails(profile));
+      case 'PATCH /profile/details': {
+        const details = profileDetailsInput.parse(body);
+        await store.setProfileDetails(profile, details);
+        return json(200, details);
+      }
       case 'GET /profile/selfie':
         return json(200, await selfiePreview(id));
       case 'POST /profile/selfie':
@@ -76,13 +87,15 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       case 'POST /swipes': {
         const { targetId, direction } = swipeInput.parse(body);
         const target = await store.getProfile(targetId);
-        if (id === targetId || !target || target.campus !== profile.campus || target.budgetTier !== profile.budgetTier
+        if (id === targetId || !target || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
             || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
         if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'You already swiped on this wishlist.');
         if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });
         const [userA, userB] = [id, targetId].sort();
         const matchId = userA + '_' + userB;
-        if (!await store.getMatch(matchId)) {
+        const existing = await store.getMatch(matchId);
+        if (existing && store.matchClosed(existing)) return json(200, { matched: false });
+        if (!existing) {
           const created = await store.createMatch({
             matchId, userA, userB, status: 'CHATTING', createdAt: new Date().toISOString(),
             icebreaker: 'What small gift would make a cold day on campus a little warmer?',
@@ -102,7 +115,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const matchId = event.pathParameters?.id ?? '';
         const forbidden = () => failure(403, 'FORBIDDEN', 'This match is available to its participants.');
         let match = await store.getMatch(matchId);
-        if (!match || match.status === 'BLOCKED' || (match.userA !== id && match.userB !== id)) return forbidden();
+        if (!match || store.matchClosed(match) || (match.userA !== id && match.userB !== id)) return forbidden();
         if (event.routeKey === 'GET /matches/{id}/places') {
           if (match.status !== 'CHATTING') return failure(409, 'MATCH_LOCKED', 'This meetup is already locked.');
           const query = z.string().trim().min(1).max(200).parse(event.queryStringParameters?.q);
@@ -130,7 +143,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const confirm = event.routeKey === 'POST /matches/{id}/meetup/confirm';
         const input = confirm ? meetupConfirmInput.parse(body) : undefined;
         for (let attempt = 0; attempt < 5; attempt++) {
-          if (!match || match.status === 'BLOCKED') return forbidden();
+          if (!match || store.matchClosed(match)) return forbidden();
           const draft = await store.meetupDraft(match, campus);
           if (input && (draft.revision !== input.revision || (match.activeLockId && !match.meetup))) return conflict();
           if (match.activeLockId) {
@@ -187,6 +200,28 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         }
         return json(200, store.lockView(await store.recordScan(lock, id)));
       }
+      case 'POST /matches/{id}/unmatch': {
+        const options = unmatchInput.parse(body);
+        const matchId = event.pathParameters?.id ?? '';
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const match = await store.getMatch(matchId);
+          if (!match || (match.userA !== id && match.userB !== id)) return failure(403, 'FORBIDDEN', 'This match is unavailable.');
+          const peer = match.userA === id ? match.userB : match.userA;
+          const lock = match.activeLockId ? await store.getLock(match.activeLockId) : undefined;
+          if (await store.unmatchRecorded(matchId, id)) {
+            if (lock?.status === 'CANCELLED') await stopWorkflow(lock.executionArn);
+            return json(200, { unmatched: true });
+          }
+          try { await store.closeExchange(id, peer, match, lock, { ...options, unmatch: true }); }
+          catch (error) {
+            if (!(error instanceof Error) || error.name !== 'TransactionCanceledException') throw error;
+            continue;
+          }
+          if (lock?.status === 'LOCKED') await stopWorkflow(lock.executionArn);
+          return json(200, { unmatched: true });
+        }
+        return failure(409, 'MATCH_CHANGED', 'The match changed. Try again.');
+      }
       case 'POST /blocks': {
         const { blockedUserId } = blockInput.parse(body);
         const target = await store.getProfile(blockedUserId);
@@ -212,7 +247,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       case 'GET /matches/{id}/messages':
       case 'POST /matches/{id}/messages': {
         const match = await store.getMatch(event.pathParameters?.id ?? '');
-        if (!match || match.status === 'BLOCKED' || (match.userA !== id && match.userB !== id)) {
+        if (!match || store.matchClosed(match) || (match.userA !== id && match.userB !== id)) {
           return failure(403, 'FORBIDDEN', 'This chat is available to its participants.');
         }
         if (event.routeKey.startsWith('GET')) {

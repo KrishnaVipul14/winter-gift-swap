@@ -4,6 +4,13 @@ Giftfold is a photo-free, platonic campus winter gift exchange. Students post a 
 
 The three team specs in `awh.zip` use the original working name FrostSwap.
 
+## How Giftfold works
+
+- Create a campus account, add three or four wishlist gifts, and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets.
+- A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
+- Use **Profile** to update your private name, age, and interests. Open **Wishlist** from Profile to edit gifts and budget. Vibe tags are generated from wishlists. Vibe-based matching is planned.
+- Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.
+
 ## Codebase
 
 - [Frontend](frontend/README.md) contains the active React/Vite app for Amplify Hosting.
@@ -38,13 +45,13 @@ See the backend and frontend guides for the SAM outputs, deployment variables, a
 
 New users can rehearse both gestures and learn how a mutual like, private DM, and confirmed meetup work. An optional private selfie uses a locked-down S3 bucket and is excluded from discovery and vibe generation.
 
-## AWS readiness
+## AWS deployment checks
 
 | Check | Result |
 | --- | --- |
 | Lambda Node.js 24 in Mumbai | AWS documents support in all Regions. |
 | Nova Lite in Mumbai | AWS documents APAC cross-Region inference support. The default is `apac.amazon.nova-lite-v1:0`. The Region and model ID are configurable. |
-| Target AWS account, available credits, Bedrock runtime call, Cognito email, DynamoDB live transactions, Amplify HTTPS | Pending team AWS setup and deployed verification. |
+| Target AWS account, available credits, Bedrock runtime call, Cognito email, DynamoDB live transactions, Amplify HTTPS | Verify against the deployment account and stage. |
 | Step Functions, phone geolocation and QR | Implemented. AWS execution and real-phone HTTPS checks are pending. |
 | Preset public venues | BIT Patna catalog populated from public map listings. |
 

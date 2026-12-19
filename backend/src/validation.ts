@@ -4,8 +4,14 @@ import { categories, reportReasons, tiers } from './contracts';
 export const budgetSchema = z.object({ budgetTier: z.enum(tiers) }).strict();
 const wishlistItem = z.object({ name: z.string().trim().min(1).max(60), category: z.enum(categories) }).strict();
 export const profileInput = z.object({
-  age: z.number().int().min(0).max(100),
+  age: z.number().int().min(0).max(100).optional(),
   wishlist: z.array(wishlistItem).min(3).max(4),
+}).strict();
+
+export const profileDetailsInput = z.object({
+  displayName: z.string().trim().min(1).max(60),
+  age: z.number().int().min(18).max(100),
+  interests: z.string().trim().max(200),
 }).strict();
 
 export const taggingSchema = z.object({
@@ -39,6 +45,10 @@ export const presenceInput = z.object({
 }).strict();
 export const verifyQrInput = z.object({ presenterId: userId, token: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 export const blockInput = z.object({ blockedUserId: userId }).strict();
+export const unmatchInput = z.object({
+  block: z.boolean().default(false),
+  report: z.object({ reason: z.enum(reportReasons), details: z.string().trim().max(500).optional() }).strict().optional(),
+}).strict();
 export const reportInput = z.object({
   reportedUserId: userId, matchId: z.string().optional(), reason: z.enum(reportReasons),
   details: z.string().trim().max(500).optional(),
