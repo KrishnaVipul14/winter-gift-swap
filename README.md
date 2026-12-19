@@ -61,4 +61,4 @@ Inspired by *Secret Santa, Sorted* in the [Winter Hacks brief](https://www.wemak
 
 ## Development workflow
 
-After each completed change, a `gpt-6-luna` subagent reviews the repository-root README for current behavior, configuration, and verification, then commits all task changes together. Keep updates concise and avoid gratuitous history. The user handles pushes.
+After each completed task, a `gpt-6-luna` subagent reviews and updates README documentation for the full set of user-visible, configuration, and workflow changes, choosing the repository-root, frontend, or backend README as relevant. Documentation for unaffected areas does not need edits. The subagent then commits all task changes together. Keep updates concise and avoid gratuitous history. The user handles pushes.
