@@ -6,7 +6,7 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 
 ## How Giftfold works
 
-- Create a campus account, add three or four wishlist gifts, and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets.
+- Create a campus account with a camera face check and campus email confirmation, add three or four wishlist gifts, and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets.
 - A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
 - Use **Profile** to update your private name, age, and interests. Open **Wishlist** from Profile to edit gifts and budget. Vibe tags are generated from wishlists. Vibe-based matching is planned.
 - Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.

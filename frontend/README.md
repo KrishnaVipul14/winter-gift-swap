@@ -23,7 +23,7 @@ If Profile cannot load Personal Details, verify that API Gateway exposes both `G
 
 ## Walkthrough
 
-1. Sign up with a campus email, then verify it. Use two approved accounts on the same domain to test the exchange.
+1. Enter your campus email, agree to the camera face check, and capture one visible face. Create the account within five minutes, then confirm your campus email. Use two approved accounts on the same domain to test the exchange.
 2. Add three or four wishlist gifts and choose a budget. Edit personal details from **Profile**. Open **Wishlist** from Profile to update gifts and budget.
 3. Request an exchange from both accounts, then open the private DM from **Matches**.
 4. Open **Meetup** from Matches or the DM. Propose a venue and a future time in IST. Either partner can suggest a change or reply later. The plan locks after both confirm the same revision.
@@ -37,3 +37,5 @@ The venue picker uses the same JSON catalog as the backend. See the [backend gui
 The wishlist is the focus of discovery. Horizontal drags update card transform and direction feedback on animation frames. Short drags settle back. A committed swipe animates the card away and advances after the server confirms the action. Buttons and arrow keys are alternatives to dragging. Reduced-motion preferences skip the card movement.
 
 References for interaction ideas: [Hinge prompts](https://help.hinge.co/hc/en-us/articles/36311352171539-How-do-I-edit-my-Prompts) and [Kim Berry’s card swipe study](https://dribbble.com/shots/6076102-Card-Swipe).
+
+The landing page includes a signup card with direct account creation and sign-in links. Guide has five selectable steps, Back and Next controls, and a repeatable practice wishlist. Camera verification runs only in the AWS-connected app and requires HTTPS or localhost.

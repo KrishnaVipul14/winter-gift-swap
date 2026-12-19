@@ -205,19 +205,22 @@ function Landing() {
         </p>
         <div className="feature-pills">
           <span className="feature-pill pill-orange">✓ Photo-Free</span>
-          <span className="feature-pill pill-purple">✓ Campus Verified</span>
+          <span className="feature-pill pill-purple">✓ Campus email</span>
           <span className="feature-pill pill-green">✓ DM on Mutual Match</span>
           <span className="feature-pill pill-pink">✓ Public Meetup QR</span>
         </div>
       </div>
-      <div className="landing-art" aria-hidden="true">
-        <div className="gift-box">
-          <span className="gift-seal">
-            <Gift size={30} />
-          </span>
-          <span className="gift-box-tag">🎁 SWAP SEASON</span>
-        </div>
-      </div>
+      <aside className="landing-art landing-signup">
+        <div className="exchange-avatar"><Gift size={25} aria-hidden="true" /></div>
+        <h2>Your next thoughtful exchange starts here.</h2>
+        <ul>
+          <li>Share three gifts you’d love to receive.</li>
+          <li>Find a wishlist within your budget.</li>
+          <li>Chat and agree on a campus meetup.</li>
+        </ul>
+        <Link className="button primary" to="/signup">Join Giftfold <ArrowRight size={17} aria-hidden="true" /></Link>
+        <p>Already have an account? <Link to="/login">Sign in</Link></p>
+      </aside>
       <div className="actions landing-actions">
         <Link className="button primary" to="/signup">
           Create an account <ArrowRight size={17} aria-hidden="true" />
