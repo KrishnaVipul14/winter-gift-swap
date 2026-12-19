@@ -1,3 +1,5 @@
+import { VibeFields, VibeEditor } from './vibe';
+import type { VibeInput } from '../../backend/src/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -13,6 +15,7 @@ import {
   getLocalDeck,
   getLocalMatches,
   getLocalSession,
+  saveLocalVibe,
   resetLocalDeck,
   saveLocalProfile,
   signOutLocal,
@@ -37,6 +40,9 @@ function BrandWordmark() {
 function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (profile: Profile) => void }) {
   const [wishlist, setWishlist] = useState<Wishlist>(profile?.wishlist ?? [newGift(), newGift(), newGift()]);
   const [age, setAge] = useState('');
+  const [step, setStep] = useState(1);
+  const [vibe,setVibe] = useState<VibeInput>({version:1,answers:[0,0,0,0,0],hobbies:[]});
+  const [tags,setTags] = useState('');
   const [confirmed, setConfirmed] = useState(Boolean(profile));
   const [saved, setSaved] = useState<Profile | null>(null);
   const [budget, setBudget] = useState<Profile['budgetTier']>(profile?.budgetTier ?? '300_700');
@@ -46,6 +52,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (!profile && !saved && step === 1) {setStep(2);return;}
     setBusy(true);
     setError('');
     setNotice('');
@@ -55,21 +62,28 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
         setNotice('Wishlist saved.');
         return;
       }
+      let confirmedProfile = saved;
+      if (saved && tags) {
+        if(configured) confirmedProfile = await api<Profile>('/profile/vibe','PUT',{...vibe,vibeTags:tags.split(',').map(x=>x.trim())});
+        else confirmedProfile = saveLocalVibe({...vibe,vibeTags:tags.split(',').map(x=>x.trim())});
+      }
       if (!configured) {
-        if (saved) {
-          onSave(budget === saved.budgetTier ? saved : updateLocalBudget(budget));
+        if (confirmedProfile) {
+          onSave(budget === confirmedProfile.budgetTier ? confirmedProfile : updateLocalBudget(budget));
         } else {
-          const result = saveLocalProfile(wishlist, budget, Number(age));
+          const result = saveLocalProfile(wishlist, budget, Number(age), vibe);
+          setTags(result.vibeTags.join(','));
           setSaved(result);
           setBudget(result.budgetTier);
         }
         return;
       }
 
-      if (saved) {
-        onSave(budget === saved.budgetTier ? saved : await api<Profile>('/profile/budget', 'PATCH', { budgetTier: budget }));
+      if (confirmedProfile) {
+        onSave(budget === confirmedProfile.budgetTier ? confirmedProfile : await api<Profile>('/profile/budget', 'PATCH', { budgetTier: budget }));
       } else {
-        const result = await api<Profile>('/profile', 'PUT', { age: Number(age), wishlist });
+        const result = await api<Profile>('/profile', 'PUT', { age: Number(age), wishlist, vibe });
+        setTags(result.vibeTags.join(','));
         setSaved(result);
         setBudget(result.budgetTier);
       }
@@ -82,7 +96,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
 
   return (
     <form className="comic-card form-stack frost-form" onSubmit={save}>
-      {!profile && <p className="step-label">Step {saved ? 2 : 1} of 2</p>}
+      {!profile && <p className="step-label">Step {saved ? 3 : step} of 3</p>}
       <h1>{profile ? 'Wishlist' : saved ? 'Your gift budget' : 'Create your wishlist'}</h1>
       {saved ? (
         <>
@@ -98,6 +112,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
               </ul>
             </section>
           )}
+          <label>Public tags (3–5, comma separated)<input required value={tags} onChange={e=>setTags(e.target.value)} /></label>
           <fieldset className="budget-options">
             <legend>Budget per gift</legend>
             {tiers.map(tier => (
@@ -107,7 +122,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
             ))}
           </fieldset>
         </>
-      ) : (
+      ) : !profile && step === 2 ? <VibeFields value={vibe} onChange={setVibe} /> : (
         <>
           <p className="muted">Campus members see your gifts and vibe tags in the deck. Your age stays private.</p>
           {!profile && <>
@@ -171,7 +186,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
         </p>
       )}
       <button className="button primary" disabled={busy}>
-        {busy ? 'Saving…' : saved ? 'Confirm budget' : 'Save wishlist'}
+        {busy ? 'Saving…' : saved ? 'Confirm tags and budget' : !profile && step === 1 ? 'Continue' : 'Save wishlist'}
       </button>
     </form>
   );
@@ -553,7 +568,7 @@ function App() {
                   path="/deck"
                   element={
                     profile ? (
-                      <Deck
+                      !profile.vibeComplete ? <VibeEditor onSave={setProfile} /> : <Deck
                         budget={budgetLabels[profile.budgetTier]}
                         onMatchCountChange={() => setMatchCount(c => c + 1)}
                       />
@@ -562,6 +577,7 @@ function App() {
                     )
                   }
                 />
+                <Route path="/profile/vibe" element={<VibeEditor onSave={setProfile} />} />
                 <Route path="/profile" element={profile ? <ProfilePage profile={profile} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/profile/wishlist" element={profile ? (
                   <section className="frost-form form-stack wishlist-page">

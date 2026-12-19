@@ -1,8 +1,9 @@
+import { complete } from './vibe';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
-import { icebreaker, tagWishlist } from './ai';
-import { blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
+import { icebreaker, generateVibe } from './ai';
+import { vibeEditInput, blockInput, budgetSchema, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
 import { compatibleBudgets } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
@@ -45,10 +46,15 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       const age = input.age ?? profile?.age;
       if (age === undefined) return failure(400, 'INVALID_INPUT', 'Enter your age.');
       if (age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
+      const vibe = input.vibe ?? profile?.vibe;
+      if (!profile && !vibe) return failure(400, 'VIBE_REQUIRED', 'Complete your vibe questions.');
+      const changed = JSON.stringify(input.wishlist) !== JSON.stringify(profile?.wishlist) || JSON.stringify(vibe) !== JSON.stringify(profile?.vibe);
+      const generated = vibe && changed ? await generateVibe(input.wishlist, vibe) : {};
       const now = new Date().toISOString();
       const updated = {
-        ...profile, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
-        ...await tagWishlist(input.wishlist), ...(profile && { budgetTier: profile.budgetTier }), repScore: profile?.repScore ?? 100, verifiedSwaps: profile?.verifiedSwaps ?? 0,
+        vibeTags: [], budgetTier: '300_700' as const, surpriseIdeas: [], aiFallback: true, ...profile, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
+        ...generated, ...(vibe && { vibe }),
+        ...(profile?.tagsEdited && { vibeTags: profile.vibeTags }), ...(input.vibeTags && { vibeTags: input.vibeTags, tagsEdited: true }), ...(profile && { budgetTier: profile.budgetTier }), repScore: profile?.repScore ?? 100, verifiedSwaps: profile?.verifiedSwaps ?? 0,
         priorityBoost: profile?.priorityBoost ?? false, createdAt: profile?.createdAt ?? now, updatedAt: now,
       };
       await store.saveProfile(updated, profile);
@@ -58,7 +64,18 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     if (!profile || profile.campus !== identity.domain) {
       return failure(404, 'PROFILE_REQUIRED', 'Create your campus wishlist first.');
     }
+    if (['GET /deck', 'POST /swipes'].includes(event.routeKey) && !complete(profile)) return failure(403, 'VIBE_REQUIRED', 'Complete your vibe questions before discovery.');
     switch (event.routeKey) {
+      case 'GET /profile/vibe':
+        return json(200, { vibe: profile.vibe ?? null, vibeTags: profile.vibeTags });
+      case 'PUT /profile/vibe': {
+        const { vibeTags, ...vibe } = vibeEditInput.parse(body);
+        const changed = JSON.stringify(vibe) !== JSON.stringify(profile.vibe);
+        const generated = changed ? await generateVibe(profile.wishlist, vibe) : {};
+        const updated = { ...profile, ...generated, budgetTier: profile.budgetTier, vibe, ...(profile.tagsEdited && { vibeTags: profile.vibeTags }), ...(vibeTags && { vibeTags, tagsEdited: true }), updatedAt: new Date().toISOString() };
+        await store.saveProfile(updated, profile);
+        return json(200, store.publicProfile(updated));
+      }
       case 'GET /profile':
         return json(200, store.publicProfile(profile));
       case 'GET /profile/details':
@@ -88,7 +105,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       case 'POST /swipes': {
         const { targetId, direction } = swipeInput.parse(body);
         const target = await store.getProfile(targetId);
-        if (id === targetId || !target || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
+        if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
             || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
         if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'You already swiped on this wishlist.');
         if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });

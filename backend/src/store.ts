@@ -1,3 +1,5 @@
+import type { VibeInput, VibeFeatures } from './contracts';
+import { complete, compare, explanations } from './vibe';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
@@ -14,14 +16,14 @@ const profileKey = (id: string) => ({ PK: user(id), SK: 'PROFILE' });
 const tierKey = (campus: string, tier: BudgetTier) => `CAMPUS#${campus}#TIER#${budgetGroup(tier)}`;
 const repKey = (rep: number, id: string) => `REP#${String(rep).padStart(4, '0')}#${id}`;
 
-export type StoredProfile = Profile & { email: string; campus: string; age: number; createdAt: string; updatedAt: string; priorityBoost: boolean; displayName?: string; interests?: string };
+export type StoredProfile = Profile & { vibe?: VibeInput; features?: VibeFeatures; tagsEdited?: boolean; email: string; campus: string; age: number; createdAt: string; updatedAt: string; priorityBoost: boolean; displayName?: string; interests?: string };
 export function publicProfile(profile: StoredProfile): Profile {
   const { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback } = profile;
-  return { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback };
+  return { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback, vibeComplete: Boolean(complete(profile)) };
 }
 export function card(profile: StoredProfile): Card {
   const { userId, wishlist, vibeTags, repScore, verifiedSwaps } = profile;
-  return { userId, wishlist, vibeTags, repScore, verifiedSwapper: verifiedSwaps > 0 };
+  return { userId, wishlist, vibeTags, repScore, sharedInterests: [], verifiedSwapper: verifiedSwaps > 0 };
 }
 
 async function get(PK: string, SK: string) {
@@ -93,10 +95,10 @@ export async function deck(profile: StoredProfile, limit: number) {
     if (typeof item.SK === 'string' && /^(SWIPE|BLOCK|BLOCKEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
   }
   return (candidates as StoredProfile[])
-    .filter(candidate => !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier))
-    .sort((a, b) => Number(b.priorityBoost) - Number(a.priorityBoost) || b.repScore - a.repScore)
+    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier))
+    .sort((a, b) => compare(a, b, profile))
     .slice(0, limit)
-    .map(card);
+    .map(candidate => ({ ...card(candidate), sharedInterests: explanations(profile, candidate) }));
 }
 
 export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT') {

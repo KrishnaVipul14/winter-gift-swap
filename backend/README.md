@@ -2,7 +2,7 @@
 
 SAM provisions `FrostSwapTable` with the campus, budget, and reputation GSI, a Cognito pool with a pre-signup trigger, and a JWT-authorized HTTP API. The health route is public. Authenticated routes use the JWT subject and derive campus from the verified email domain. The authenticated account can read and edit its name, age, and interests via `GET /profile/details` and `PATCH /profile/details`. Discovery cards omit those details, and responses omit the lock HMAC secret.
 
-Profile tagging and chat icebreakers use Bedrock Nova Lite. A failed tagging response returns the middle budget tier with empty tags and ideas. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counterproposal resets both confirmations. The meetup locks only after both partners confirm the same revision. The lock stores the agreed venue and time and starts a Standard Step Functions execution using a deterministic name.
+Profile tagging and chat icebreakers use OpenRouter. Failed generation uses deterministic categories, tags and suggestions. Discovery requires five behavioral answers and hobbies; private features rank eligible profiles before limiting. Matching remains a mutual swipe. DynamoDB transactions create one match and its participant pointers. A counterproposal resets both confirmations. The meetup locks only after both partners confirm the same revision. The lock stores the agreed venue and time and starts a Standard Step Functions execution using a deterministic name.
 
 ## Prepare a deployment
 
@@ -11,7 +11,7 @@ Profile tagging and chat icebreakers use Bedrock Nova Lite. A failed tagging res
 3. Connect the frontend to Amplify Hosting and use its HTTPS origin as the SAM `FrontendOrigin` parameter. Deploy in `ap-south-1` with the team's authorized AWS profile. SAM outputs `ApiUrl`, `UserPoolId`, and `UserPoolClientId`.
 4. Enter those outputs in the frontend deployment environment. Configure an SPA rewrite to `/index.html` for browser routes via Amplify Hosting.
 
-The default Bedrock model is the APAC Nova Lite inference profile. Validate that the deployment role can invoke the inference profile and its destination foundation model. Check available AWS credits with the account owner.
+Set the backend-only OpenRouterApiKey secret parameter and OpenRouterModel (default openrouter/free). Before deployment, verify current free-route limits, provider data policies and structured JSON support with a representative request. Use an explicit free model override if needed; never silently switch to paid models. Requests time out after six seconds without retries.
 
 ## BIT Patna venues
 
@@ -48,7 +48,7 @@ Set SAM parameters `DemoModeEnabled` and `AllowDemoBypass` only for the judge st
 
 ## Deployment verification
 
-From two separate browser sessions, verify Cognito email confirmation, fallback on Bedrock failure, discovery, reciprocal swipes, private chat, counter-proposal, and same-revision confirmation from both partners. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.
+From two separate browser sessions, verify Cognito email confirmation, fallback on OpenRouter failure, discovery, reciprocal swipes, private chat, counter-proposal, and same-revision confirmation from both partners. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.
 
 ## Shared meetup keepsakes
 

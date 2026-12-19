@@ -5,12 +5,13 @@ Parameters:
   FrontendOrigin:
     Type: String
     Default: http://localhost:5173
-  BedrockRegion:
+  OpenRouterApiKey:
     Type: String
-    Default: ap-south-1
-  BedrockModelId:
+    NoEcho: true
+    Default: ''
+  OpenRouterModel:
     Type: String
-    Default: apac.amazon.nova-lite-v1:0
+    Default: openrouter/free
   DemoModeEnabled:
     Type: String
     AllowedValues: ['true', 'false']
@@ -124,8 +125,8 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Table
           SELFIE_BUCKET: !Ref Selfies
-          BEDROCK_MODEL_ID: !Ref BedrockModelId
-          BEDROCK_REGION: !Ref BedrockRegion
+          OPENROUTER_MODEL: !Ref OpenRouterModel
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           DEMO_MODE_ENABLED: !Ref DemoModeEnabled
           ALLOW_DEMO_BYPASS: !Ref AllowDemoBypass
           QR_REQUIRES_BOTH_DIRECTIONS: !Ref RequireBothQrDirections
@@ -150,11 +151,6 @@ Resources:
             - Effect: Allow
               Action: geo-places:SearchText
               Resource: !Sub 'arn:${AWS::Partition}:geo-places:ap-south-1::provider/default'
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
-                - !Sub 'arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0'
       Events:
         Health:
           Type: HttpApi
@@ -163,6 +159,18 @@ Resources:
             Path: "/health"
             Method: GET
             Auth: { Authorizer: NONE }
+        GetVibe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/vibe
+            Method: GET
+        PutVibe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/vibe
+            Method: PUT
         GetProfile:
           Type: HttpApi
           Properties:

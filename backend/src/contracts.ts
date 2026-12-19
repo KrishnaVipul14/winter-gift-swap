@@ -9,7 +9,10 @@ export function compatibleBudgets(a: BudgetTier, b: BudgetTier) {
 }
 export type ProfileDetails = { displayName: string; age: number; interests: string };
 export type Wishlist = { name: string; category: typeof categories[number] }[];
+export type VibeInput = { version: 1; answers: number[]; hobbies: string[] };
+export type VibeFeatures = { hobbyCategories: string[]; wishlistCategories: string[]; generatedAt: string; source: string };
 export type Profile = {
+  vibeComplete?: boolean;
   userId: string;
   wishlist: Wishlist;
   vibeTags: string[];
@@ -19,7 +22,7 @@ export type Profile = {
   verifiedSwaps: number;
   aiFallback: boolean;
 };
-export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean };
+export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[] };
 
 export type Match = {
   matchId: string;
