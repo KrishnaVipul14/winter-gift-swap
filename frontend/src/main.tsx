@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
-import { ArrowRight, BookOpen, CalendarClock, Camera, Gift, HeartHandshake, Layers, ListChecks, LockKeyhole, MapPin } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CalendarClock, ChevronRight, Compass, Gift, ListChecks, LockKeyhole, MapPin, MessageCircle, Send } from 'lucide-react';
 import { categories, tiers, type Card, type ChatMessage, type Match, type MeetupState, type Profile, type ThreadMessage, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
@@ -76,6 +76,7 @@ function Onboarding({ profile, onSave }: { profile: Profile | null; onSave: (pro
     </>}
     {error && <p className="error" role="alert">{error}</p>}
     <button className="button primary" disabled={busy}>{busy ? 'Saving…' : saved ? 'Confirm budget' : 'Save wishlist'}</button>
+    {profile && <Link className="text-button" to="/selfie">Manage private selfie</Link>}
   </form>;
 }
 
@@ -98,7 +99,7 @@ function Landing() {
   return <section className="landing">
     <div className="landing-copy">
       <span className="campus-mark"><MapPin size={16} aria-hidden="true" /> BIT Patna campus exchange</span>
-      <h1>Good gifts start with a wishlist.</h1>
+      <h1>Find your next gift swap.</h1>
       <p>A platonic, photo-free campus exchange. Share a wishlist, find someone in your budget, and meet on campus to swap gifts.</p>
     </div>
     <div className="landing-art" aria-hidden="true">
@@ -120,7 +121,8 @@ function Deck({ budget, preview = false }: { budget: string; preview?: boolean }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const focusNextCard = useRef(false);
+  const focusAfterChoice = useRef<string>();
+  const feed = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -131,35 +133,44 @@ function Deck({ budget, preview = false }: { budget: string; preview?: boolean }
     });
     return () => request.abort();
   }, [preview, attempt]);
-  const card = cards?.[0];
+  useEffect(() => {
+    if (!focusAfterChoice.current) return;
+    const next = Array.from(feed.current?.querySelectorAll<HTMLElement>('[data-wishlist]') ?? [])
+      .find(item => item.dataset.wishlist === focusAfterChoice.current);
+    (next?.querySelector<HTMLElement>('article') ?? feed.current)?.focus();
+    focusAfterChoice.current = undefined;
+  }, [cards]);
 
-  async function swipe(direction: Direction, keyboard: boolean) {
-    if (!card) return;
+  async function choose(card: Card, direction: Direction, keyboard: boolean) {
     if (!preview) {
       const result = await api<{ matched: boolean; matchId?: string }>('/swipes', 'POST', { targetId: card.userId, direction });
       if (result.matched && result.matchId) { navigate('/chat/' + result.matchId); return; }
     }
-    focusNextCard.current = keyboard;
-    setCards(current => current?.slice(1));
+    if (keyboard) {
+      const position = cards?.findIndex(item => item.userId === card.userId) ?? -1;
+      focusAfterChoice.current = cards?.[position + 1]?.userId ?? cards?.[position - 1]?.userId ?? 'end';
+    }
+    setCards(current => current?.filter(item => item.userId !== card.userId));
     setNotice(direction === 'RIGHT' ? (preview ? 'Sample exchange requested.' : 'Exchange request sent.') : 'Wishlist passed.');
   }
 
   return <section className="deck-view">
-    <div className="deck-intro">
-      <span className="campus-mark"><MapPin size={15} /> BIT Patna</span>
-      <h1>Find a wishlist you’d love to shop for.</h1>
-      <p>{preview ? 'Try the swipe deck with sample wishlists.' : 'Discover gift ideas from students in your budget tier.'}</p>
+    <header className="feed-header">
+      <div><h1>Discover</h1><p>{preview ? 'Sample wishlists' : 'Wishlists from BIT Patna'}</p></div>
+      <span className="budget-chip">{budget}</span>
+    </header>
+    <div className="deck-interactions feed" ref={feed} tabIndex={-1}>
+      {cards?.map(card => <div key={card.userId} data-wishlist={card.userId}>
+        <SwipeCard card={card} budget={budget} onChoose={(direction, keyboard) => choose(card, direction, keyboard)} />
+      </div>)}
+      {cards?.length === 0 && <div className="content-card deck-empty">
+        <Gift size={28} aria-hidden="true" /><h2>You’re caught up</h2><p>You’ve seen the available wishlists.</p>
+        {preview && <button className="button primary" onClick={() => { setCards(sampleCards); setNotice(''); }}>Restart preview</button>}
+      </div>}
+      {!cards && !error && <p className="content-card" role="status">Loading wishlists…</p>}
+      {error && <div className="content-card"><p role="alert" className="error">{error}</p><button className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry wishlists</button></div>}
     </div>
-    <div className="deck-interactions">
-      {card ? <SwipeCard key={card.userId} card={card} budget={budget} focusOnMount={focusNextCard.current} onChoose={swipe} />
-        : <div className="content-card deck-empty">
-          {cards ? <><Gift size={30} /><h2>You’re caught up</h2><p>You’ve seen the available wishlists.</p>
-            {preview && <button className="button primary" onClick={() => { setCards(sampleCards); setNotice(''); }}>Restart preview <ArrowRight size={16} /></button>}
-          </> : !error && <p role="status">Loading wishlists…</p>}
-        </div>}
-      <p className="sr-only" role="status">{notice}</p>
-      {error && <><p role="alert" className="error">{error}</p><button className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry wishlists</button></>}
-    </div>
+    <p className="feed-status sr-only" role="status">{notice}</p>
   </section>;
 }
 
@@ -176,19 +187,21 @@ function Matches() {
   }, [attempt]);
   return <section className="frost-form form-stack matches-view">
     <h1>Matches</h1>
-    {matches?.map(match => <article key={match.matchId} className="content-card form-stack">
-      <div className="match-heading">
-        <span className="gift-icon"><Gift size={19} aria-hidden="true" /></span>
-        <div><h2>Swap partner</h2><p className="muted">{match.status === 'CHATTING' ? 'Matched' : match.status === 'LOCKED' ? 'Meetup confirmed'
-          : match.status === 'COMPLETED' ? 'Completed' : 'Meetup missed'}</p></div>
-      </div>
-      <p>{match.peer.wishlist.map(item => item.name).join(' · ')}</p>
-      <div className="actions">
-        <Link className="button primary" to={'/chat/' + match.matchId}>Open chat <ArrowRight size={16} aria-hidden="true" /></Link>
-        {match.activeLockId && <Link className="button secondary" to={'/lock/' + match.activeLockId}>View meetup</Link>}
-      </div>
-      <SafetyActions peer={match.peer.userId} matchId={match.matchId}
-        onBlock={() => setMatches(current => current?.filter(entry => entry.matchId !== match.matchId))} />
+    {matches?.map(match => <article key={match.matchId} className="match-row">
+      <Link className="match-link" to={'/chat/' + match.matchId}>
+        <span className="exchange-avatar"><Gift size={20} aria-hidden="true" /></span>
+        <div>
+          <h2>{match.peer.wishlist[0]?.name ?? 'Swap partner'}</h2>
+          <p className="muted">{match.status === 'CHATTING' ? 'Matched' : match.status === 'LOCKED' ? 'Meetup confirmed'
+            : match.status === 'COMPLETED' ? 'Exchange complete' : 'Meetup missed'}</p>
+        </div>
+        <span className="sr-only">Open chat</span><ChevronRight size={18} aria-hidden="true" />
+      </Link>
+      {match.activeLockId && <Link className="match-meetup text-button" to={'/lock/' + match.activeLockId}>View meetup</Link>}
+      <details className="match-options"><summary>Match options</summary>
+        <SafetyActions peer={match.peer.userId} matchId={match.matchId}
+          onBlock={() => setMatches(current => current?.filter(entry => entry.matchId !== match.matchId))} />
+      </details>
     </article>)}
     {!matches && !error && <p className="content-card" role="status">Loading matches…</p>}
     {matches?.length === 0 && <div className="content-card deck-empty"><Gift size={26} aria-hidden="true" />
@@ -282,8 +295,9 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   }, [matchId]);
 
   useEffect(() => {
-    if (busy && chatLog.current) chatLog.current.scrollTop = chatLog.current.scrollHeight;
-  }, [busy]);
+    const log = chatLog.current;
+    if (log && (busy || log.scrollHeight - log.clientHeight - log.scrollTop < 160)) log.scrollTop = log.scrollHeight;
+  }, [busy, messages.length]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -302,10 +316,12 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   }
 
   const lockId = meetup?.lockId ?? match?.activeLockId;
-  return <section className="content-card frost-form form-stack">
-    <Link to="/matches">All matches</Link>
-    <h1>Private chat</h1>
-    <p className="privacy-label"><LockKeyhole size={16} aria-hidden="true" /> Only you and your swap partner can see this chat.</p>
+  return <section className="frost-form form-stack thread-view">
+    <header className="thread-header">
+      <Link className="icon-button" to="/matches" aria-label="Back to matches"><ArrowLeft size={21} aria-hidden="true" /></Link>
+      <span className="exchange-avatar"><Gift size={21} aria-hidden="true" /></span>
+      <div><h1>Swap partner</h1><p className="privacy-label"><LockKeyhole size={13} aria-hidden="true" /> Private chat</p></div>
+    </header>
     {detailsError && <p className="error" role="status">{detailsError} Retrying meetup details…</p>}
     {match && meetup && <div className="meetup-banner">
       <CalendarClock size={24} aria-hidden="true" />
@@ -316,7 +332,9 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
     </div>}
     {match && meetup && planning && !lockId && <SharedMeetup actor={actor} match={match} state={meetup} apply={applyMeetup} onLater={() => setPlanning(false)} />}
 
-    {match && <SafetyActions peer={match.peer.userId} matchId={match.matchId} onBlock={() => navigate('/matches')} />}
+    {match && <details className="match-options"><summary>Chat options</summary>
+      <SafetyActions peer={match.peer.userId} matchId={match.matchId} onBlock={() => navigate('/matches')} />
+    </details>}
     {match && <><p className="notice">{match.icebreaker}</p>
       <details><summary>Partner’s wishlist</summary><ul>{match.peer.wishlist.map((item, index) => <li key={index}>{item.name}</li>)}</ul></details></>}
     <div className="chat-log" ref={chatLog} role="log" aria-label="Messages">
@@ -332,8 +350,8 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
       {busy && <div className="bubble own"><strong>You</strong><p>{draft}</p><small>Sending…</small></div>}
     </div>
     <form className="composer" onSubmit={send}>
-      <input ref={composer} aria-label="Message" maxLength={1000} readOnly={busy} value={draft} onChange={event => setDraft(event.target.value)} />
-      <button className="button primary" disabled={!draft.trim() || busy}>{error ? 'Retry send' : 'Send'}</button>
+      <input ref={composer} aria-label="Message" placeholder="Write a message" maxLength={1000} readOnly={busy} value={draft} onChange={event => setDraft(event.target.value)} />
+      <button className="button primary" disabled={!draft.trim() || busy} aria-label={error ? 'Retry send' : 'Send message'}><Send size={18} aria-hidden="true" /></button>
     </form>
     {error && <p className="error" role="alert">{error}</p>}
   </section>;
@@ -346,6 +364,7 @@ function App() {
   const [loading, setLoading] = useState(configured);
   const navigate = useNavigate();
   const { pathname, state: routeState } = useLocation();
+  const inThread = /^\/chat\//.test(pathname);
   const selfieReturn = typeof routeState?.from === 'string' && /^\/lock\/[^/]+$/.test(routeState.from) ? routeState.from : undefined;
 
   async function load() {
@@ -373,7 +392,7 @@ function App() {
         catch (cause) { setError(readError(cause)); }
       }}>Sign out</button>}
     </div></header>
-    <main className={profile ? 'frost-page signed-in-page' : 'frost-page'}>
+    <main className={profile ? 'frost-page signed-in-page' + (inThread ? ' thread-page' : '') : 'frost-page'}>
       {error && <p className="error" role="alert">{error}</p>}
       {!configured ? <Routes>
           <Route path="/" element={<Landing />} />
@@ -386,11 +405,10 @@ function App() {
           onReady={async () => { await load(); navigate('/deck'); }} />
         : profile !== undefined && <>
           {profile && <nav className="frost-nav" aria-label="Giftfold">
-            <NavLink to="/deck"><Layers size={17} /> Discover</NavLink>
-            <NavLink to="/matches" className={/^\/(chat|lock)\//.test(pathname) ? 'active-section' : undefined}><HeartHandshake size={17} /> Matches</NavLink>
-            <NavLink to="/onboarding"><ListChecks size={17} /> Wishlist</NavLink>
-            <NavLink to="/guide"><BookOpen size={17} /> Guide</NavLink>
-            <NavLink to="/selfie"><Camera size={17} /> Selfie</NavLink>
+            <NavLink to="/deck"><Compass size={21} /> Discover</NavLink>
+            <NavLink to="/matches" className={/^\/(chat|lock)\//.test(pathname) ? 'active-section' : undefined}><MessageCircle size={21} /> Matches</NavLink>
+            <NavLink to="/onboarding"><ListChecks size={21} /> Wishlist</NavLink>
+            <NavLink to="/guide"><BookOpen size={21} /> Guide</NavLink>
           </nav>}
           <Routes>
             <Route path="/guide" element={<GiftfoldGuide onComplete={() => navigate(profile ? '/deck' : '/onboarding')}
