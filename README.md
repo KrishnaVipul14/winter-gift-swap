@@ -58,3 +58,7 @@ New users can rehearse both gestures and learn how a mutual like, private DM, an
 [AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/)
 
 Inspired by *Secret Santa, Sorted* in the [Winter Hacks brief](https://www.wemakedevs.org/aws/winter). OpenAI Codex assisted with the implementation and local verification.
+
+## Development workflow
+
+After each completed change, a `gpt-6-luna` subagent reviews the repository-root README for current behavior, configuration, and verification, then commits all task changes together. Keep updates concise and avoid gratuitous history. The user handles pushes.
