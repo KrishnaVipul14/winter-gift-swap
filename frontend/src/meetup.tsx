@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, Camera, Check, MapPin } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Check, MapPin } from 'lucide-react';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
+import { MeetupKeepsakes } from './keepsakes';
 import { MeetupMap } from './meetup-map';
 import { displayMeetupTime } from './meetup-time';
 
@@ -223,9 +224,7 @@ export function LockedMeetup({ actor }: { actor: string }) {
         </>}
         {lock.qrVerified && <p className="notice">Exchange verified.</p>}
       </>}
-      {(lock.qrVerified || lock.outcome === 'VERIFIED_SWAP') && <Link className="button secondary" to="/selfie" state={{ from: '/lock/' + lock.lockId }}>
-        <Camera size={18} aria-hidden="true" /> Add a private exchange selfie
-      </Link>}
+      {(lock.qrVerified || lock.outcome === 'VERIFIED_SWAP') && <MeetupKeepsakes key={lock.lockId + actor} lockId={lock.lockId} actor={actor} />}
     </> : !error && <p role="status">Loading meetup…</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
