@@ -9,6 +9,7 @@ import * as store from './store';
 import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
 import { startWorkflow, stopWorkflow } from './workflow';
 import { removeSelfie, selfiePreview, selfieUpload } from './selfie';
+import { keepsakePhotos, keepsakeUpload, removeKeepsake } from './keepsakes';
 import venueConfig from './spots.json';
 
 import { searchPlaces } from './places';
@@ -103,6 +104,21 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
           if (created) await store.setIcebreaker(matchId, await icebreaker([profile, target]));
         }
         return json(200, { matched: true, matchId });
+      }
+      case 'GET /locks/{id}/keepsakes':
+      case 'POST /locks/{id}/keepsakes':
+      case 'DELETE /locks/{id}/keepsakes': {
+        const lock = await store.lockForParticipant(event.pathParameters?.id ?? '', id);
+        if (!lock) return failure(403, 'FORBIDDEN', 'This meetup is available to its participants.');
+        if (event.routeKey.startsWith('GET')) return json(200, await keepsakePhotos(lock));
+        if (event.routeKey.startsWith('DELETE')) {
+          await removeKeepsake(lock.lockId, id);
+          return json(200, { removed: true });
+        }
+        if (!lock.qrVerified && lock.outcome !== 'VERIFIED_SWAP') {
+          return failure(409, 'EXCHANGE_UNVERIFIED', 'Verify the exchange before uploading a keepsake.');
+        }
+        return json(200, await keepsakeUpload(lock.lockId, id));
       }
       case 'GET /locks/{id}': {
         const lock = await store.lockForParticipant(event.pathParameters?.id ?? '', id);

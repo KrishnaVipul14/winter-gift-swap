@@ -27,7 +27,7 @@ If Profile cannot load Personal Details, verify that API Gateway exposes both `G
 2. Add three or four wishlist gifts and choose a budget. Edit personal details from **Profile**. Open **Wishlist** from Profile to update gifts and budget.
 3. Request an exchange from both accounts, then open the private DM from **Matches**.
 4. Open **Meetup** from Matches or the DM. Propose a venue and a future time in IST. Either partner can suggest a change or reply later. The plan locks after both confirm the same revision.
-5. Open check-in and tap **I’m Here** when the check-in window opens. Use the partner’s QR or the copy-and-paste code. After a verified exchange, you can save a private selfie.
+5. Open check-in and tap **I’m Here** when the check-in window opens. Use the partner’s QR or the copy-and-paste code. After a verified exchange, each participant can share one meetup keepsake photo, visible to both participants. You can replace or delete your own photo.
 6. To end the exchange, open the match or chat options and select **Unmatch**. Select either or both optional checkboxes before confirming.
 
 The venue picker uses the same JSON catalog as the backend. See the [backend guide](../backend/README.md) for deployment and judge seeding.

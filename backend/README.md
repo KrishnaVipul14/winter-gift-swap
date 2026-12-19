@@ -49,3 +49,9 @@ Set SAM parameters `DemoModeEnabled` and `AllowDemoBypass` only for the judge st
 ## Deployment verification
 
 From two separate browser sessions, verify Cognito email confirmation, fallback on Bedrock failure, discovery, reciprocal swipes, private chat, counter-proposal, and same-revision confirmation from both partners. Confirm signed-out HTTP requests receive 401 on protected routes. Then verify a live Step Functions execution, the four score outcomes, camera and geolocation on two phones over HTTPS, a blocked lock cancelling its workflow, and the absence of device coordinates in DynamoDB and logs. Configure verify-QR route throttling for the target stage.
+
+## Shared meetup keepsakes
+
+`GET`, `POST`, and `DELETE /locks/{id}/keepsakes` require authenticated meetup membership. GET returns both available photos with uploader IDs and 120-second signed URLs. POST requires a verified exchange and grants a JPEG upload of at most 1 MB for the authenticated caller. DELETE removes only the caller's photo. Participant access remains available after completion.
+
+Photos use `keepsakes/{meetupId}/{uploaderId}.jpg` in the existing private bucket, separately from owner-only profile selfies. No database migration is required. The check-in page refreshes previews every 15 seconds and after mutations, with photo failures isolated from check-in controls.
