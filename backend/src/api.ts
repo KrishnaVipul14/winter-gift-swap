@@ -1,3 +1,4 @@
+import { faceVerified, verifyAccountFace } from './face-verification';
 import { complete } from './vibe';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
@@ -35,6 +36,25 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
   }
   const id = actor.data;
   try {
+    if (event.routeKey === 'PUT /profile' && event.body && !event.isBase64Encoded && Buffer.byteLength(event.body) <= 8192) {
+      const input = profileInput.parse(JSON.parse(event.body));
+      if (input.age !== undefined && input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
+    }
+    const username = typeof claims?.['cognito:username'] === 'string' ? claims['cognito:username'] : undefined;
+    const verified = await faceVerified(id, identity.email, username);
+    if (event.routeKey === 'GET /account/face-check') return json(200, { verified, email: identity.email });
+    if (event.routeKey === 'POST /account/face-check') {
+      if (verified) return json(200, { verified: true, email: identity.email });
+      if (!event.body || event.isBase64Encoded || Buffer.byteLength(event.body) > 1024) return failure(400, 'INVALID_BODY', 'Send your face check result.');
+      const { token } = z.object({ token: z.string().uuid() }).strict().parse(JSON.parse(event.body));
+      try { await verifyAccountFace(id, identity.email, token); }
+      catch (cause) {
+        if (!(cause instanceof Error) || cause.name !== 'TransactionCanceledException') throw cause;
+        return failure(400, 'FACE_PROOF_INVALID', 'Face check expired. Check your face again.');
+      }
+      return json(200, { verified: true, email: identity.email });
+    }
+    if (!verified) return failure(403, 'FACE_CHECK_REQUIRED', 'Complete your camera face check to continue.');
     if (event.body && (event.isBase64Encoded || Buffer.byteLength(event.body) > 8192)) {
       return failure(400, 'INVALID_BODY', 'Send a JSON body of at most 8 KB.');
     }
@@ -106,7 +126,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const { targetId, direction } = swipeInput.parse(body);
         const target = await store.getProfile(targetId);
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
-            || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
+            || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
         if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'You already swiped on this wishlist.');
         if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });
         const [userA, userB] = [id, targetId].sort();

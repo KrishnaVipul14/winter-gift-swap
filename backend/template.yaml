@@ -88,7 +88,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: dynamodb:DeleteItem
+              Action: [dynamodb:DeleteItem, dynamodb:PutItem]
               Resource: !GetAtt Table.Arn
   FaceCheck:
     Type: AWS::Serverless::Function
@@ -171,7 +171,7 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
               Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
@@ -225,6 +225,18 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: /locks/{id}/repeat
+            Method: POST
+        GetAccountFaceCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/face-check
+            Method: GET
+        VerifyAccountFaceCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/face-check
             Method: POST
         GetProfile:
           Type: HttpApi

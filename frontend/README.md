@@ -19,6 +19,10 @@ Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, 
 
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
 
+## Required account face check
+
+After sign-in, the app checks account verification before loading a profile. Accounts without a saved face check, including accounts created before this requirement, must complete the camera prompt before onboarding or protected app features. The same consent and camera flow is used at signup and on the signed-in account screen. If verification service loading fails, use **Retry account verification**; users may also sign out. Complete the backend deployment before releasing this frontend. Local preview remains a browser simulation.
+
 ## Personal Details availability
 
 If Profile cannot load Personal Details, verify that API Gateway exposes both `GET /profile/details` and `PATCH /profile/details` on the configured stage. After the backend changes reach GitHub, run the manual **Deploy backend** workflow against that branch. A frontend deployment alone does not add API routes.

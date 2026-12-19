@@ -1,3 +1,4 @@
+import { faceVerified } from './face-verification';
 import type { VibeInput, VibeFeatures } from './contracts';
 import { complete, compare, explanations } from './vibe';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -96,8 +97,10 @@ export async function deck(profile: StoredProfile, limit: number) {
     if (item.otherUserId) excluded.add(item.otherUserId);
     if (typeof item.SK === 'string' && /^(SWIPE|BLOCK|BLOCKEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
   }
-  const selected = (candidates as StoredProfile[])
-    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier))
+  const eligible = (candidates as StoredProfile[])
+    .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier));
+  const checks = await Promise.all(eligible.map(candidate => faceVerified(candidate.userId, candidate.email)));
+  const selected = eligible.filter((_, index) => checks[index])
     .sort((a, b) => compare(a, b, profile))
     .slice(0, limit);
   return Promise.all(selected.map(async candidate => ({ ...card(candidate), sharedInterests: explanations(profile, candidate), reviewSummary: await reviewSummary(candidate.userId) })));

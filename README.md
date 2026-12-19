@@ -6,7 +6,7 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 
 ## How Giftfold works
 
-- Create a campus account with a camera face check and campus email confirmation, add three or four wishlist gifts, and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets.
+- Create a campus account with a camera face check and campus email confirmation. Every signed-in production account, including legacy accounts, must complete the face check before using protected features. Then add three or four wishlist gifts and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets and face-checked accounts.
 - A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
 - After a verified exchange or a both-present completion without QR, participants can leave a five-question meetup review (punctuality, communication, respect, energy, and an overall 1–5 rating). Reviews are private; community cards show average rating and review count. Participants can also plan another meetup with the same match.
 - Use **Profile** to update your private name, age, and interests. Open **Wishlist** from Profile to edit gifts and budget. Vibe tags are generated from wishlists. Vibe-based matching is planned.

@@ -22,6 +22,7 @@ import {
   swipeLocal,
   updateLocalBudget,
 } from './local-store';
+import { AccountFaceCheck } from './account-face-check';
 import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfilePage } from './profile';
@@ -386,6 +387,7 @@ function App() {
   const location = useLocation();
   const legalPath = Object.hasOwn(legalPages, location.pathname) ? location.pathname as keyof typeof legalPages : undefined;
   const [actor, setActor] = useState<string>();
+  const [faceStatus, setFaceStatus] = useState<{ verified: boolean; email: string }>();
   const [profile, setProfile] = useState<Profile | null>();
   const [matchCount, setMatchCount] = useState(0);
   const [error, setError] = useState('');
@@ -416,6 +418,9 @@ function App() {
       const subject = session.tokens?.idToken?.payload.sub;
       if (!subject) return;
       setActor(subject);
+      const face = await api<{ verified: boolean; email: string }>('/account/face-check');
+      setFaceStatus(face);
+      if (!face.verified) return;
       try {
         setProfile(await api<Profile>('/profile'));
       } catch (cause) {
@@ -441,6 +446,7 @@ function App() {
         await signOut();
       }
       setActor(undefined);
+      setFaceStatus(undefined);
       setProfile(undefined);
       setMatchCount(0);
       navigate('/login');
@@ -520,6 +526,10 @@ function App() {
             <Route path="/preview" element={<GiftfoldGuide onComplete={() => navigate('/signup')} finishLabel="Create account & swap" />} />
             <Route path="*" element={<Navigate replace to="/" />} />
           </Routes>
+        ) : configured && !faceStatus ? (
+          <button className="button secondary" onClick={() => void load()}>Retry account verification</button>
+        ) : configured && faceStatus && !faceStatus.verified ? (
+          <AccountFaceCheck email={faceStatus.email} onComplete={load} />
         ) : (
           profile !== undefined && (
             <>

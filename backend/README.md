@@ -10,6 +10,12 @@ The custom signup form calls `POST /signup/face-check` with the campus email and
 
 The public endpoint has API Gateway throttling and ten-minute limits per email and hashed source IP. Face detection checks the image for a face. It does not establish identity, uniqueness, or liveness. Existing sign-ins continue through Cognito. Administrator-created demo accounts use the existing administrative flow.
 
+## Required face check for signed-in accounts
+
+The JWT-authorized `GET /account/face-check` reports whether the account has a permanent face-check record; `POST /account/face-check` consumes a short-lived, email-bound proof to save one. Signup consumes its proof transactionally while recording a marker that is migrated to the Cognito subject on the account's first authenticated check. Existing accounts without that marker are prompted to verify. Protected API routes enforce verification, and discovery excludes unchecked candidates before ranking and limiting results; swipe also rechecks its target. Health and account bootstrap/verification routes remain available to support startup. Face-check records store the verified email, timestamp, and method, never the camera image. Detection does not establish identity or liveness.
+
+Deploy the backend before the frontend so the account verification routes and enforcement are available. All existing accounts without a signup marker must complete the camera check after deployment.
+
 Deploy the SAM backend before releasing the signup frontend. The deployment includes the Python 3.13 runtime, DetectFaces permission, proof consumption permission, and TTL configuration. Run the Python checks with `python3 -m unittest discover -s src/face-check -p 'test_*.py'` from this directory. Verify camera permission, one-face success, no-face and multi-face rejection, proof expiration, and campus email confirmation on the HTTPS stage.
 
 ## Prepare a deployment

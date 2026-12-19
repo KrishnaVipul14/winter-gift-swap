@@ -28,6 +28,7 @@ test('meetup feedback enforces participation, completion, validation, and single
   t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: { constructor: { name: string }; input: any }) => {
     const input = command.input;
     if (command.constructor.name === 'GetCommand') {
+      if (input.Key.SK === 'FACE_VERIFICATION') return { Item: { email: input.Key.PK.slice(5) + '@bit.ac.in', verifiedAt: '2026-01-01' } };
       if (input.Key.PK === 'LOCK#one') return { Item: lock };
       if (input.Key.PK === 'MATCH#pair') return { Item: match };
       if (input.Key.SK.startsWith('REVIEW#')) return { Item: saved };
