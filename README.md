@@ -6,10 +6,13 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 
 ## How Giftfold works
 
-- Create a campus account with a camera face check and campus email confirmation. Every signed-in production account, including legacy accounts, must complete the face check before using protected features. Then add three or four wishlist gifts and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets and face-checked accounts.
+- Create a campus account with a camera face check and campus email confirmation, then provide your name, age, state/UT, city, and college during onboarding. Existing accounts complete missing personal or campus details after sign-in before entering the app. These location details are private and self-reported; verified campus identity still comes from the email domain. Then add three or four wishlist gifts and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets and face-checked accounts.
 - A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
-- After a verified exchange or a both-present completion without QR, participants can leave a five-question meetup review (punctuality, communication, respect, energy, and an overall 1–5 rating). Reviews are private; community cards show average rating and review count. Participants can also plan another meetup with the same match.
-- Use **Profile** to update your private name, age, and interests. Open **Wishlist** from Profile to edit gifts and budget. Vibe tags are generated from your wishlist and a short private vibe questionnaire; similarity ranking uses shared vibe, hobbies, and wishlist categories to order the deck.
+- The signed-in navigation is **Discover**, **Match**, **Wishlist**, **Guide**, **Profile**. Discover and Guide use stable fictional Indian names for AI-curated demo wishlists; those cards remain clearly marked as fictional. Swiping right/accepting gives the card a green directional tint, while left/rejecting gives it a red tint.
+- After a verified exchange or a both-present completion without QR, a private five-question review (punctuality, communication, respect, energy, and an overall 1–5 rating) appears when the app opens. **Later** postpones it until a later app visit. Community cards show average rating and review count. Participants can also plan another meetup with the same match.
+- Chat offers AI generated conversation starters based on each participant's wishlist and public interests. A starter fills the composer for editing; it is never sent automatically.
+- Use the **Wishlist** tab to review incoming requests and browse past meetups and their keepsake photos. Edit gifts and budget from **Profile**. Vibe tags are generated from wishlists. Vibe-based matching is planned.
+- Incoming requests and accepted sent requests can appear in small in-app popups. Wishlist request rows start collapsed and expand to show gifts and tags; they can be expanded or collapsed individually.
 - Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.
 
 ## Codebase
@@ -47,6 +50,8 @@ See the backend and frontend guides for the SAM outputs, deployment variables, a
 New users can rehearse both gestures and learn how a mutual like, private DM, and confirmed meetup work. An optional private selfie uses a locked-down S3 bucket and is excluded from discovery and vibe generation.
 
 ## AWS deployment checks
+
+Backend changes pushed to `main` under `backend/` deploy through GitHub Actions. The workflow runs backend and face-check checks, validates/builds the SAM template, deploys the `frostswap` stack in `ap-south-1`, backfills legacy meetup and request activity pointers, then smoke-checks health, face-check and activity routes, authentication, and browser CORS. Backfill is additive and idempotent; it preserves decisions and does not alter photos. It can also be started manually with **Deploy backend**. Set repository variables `AWS_DEPLOY_ROLE_ARN` and `FRONTEND_ORIGIN` only when overriding the workflow defaults. A frontend-only release does not create backend API routes.
 
 | Check | Result |
 | --- | --- |

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // Shared backend validators must resolve to the frontend's installed dependency.
-  resolve: { dedupe: ['zod'] },
+  // Shared validators and router imports use the frontend's installed dependencies.
+  resolve: { dedupe: ['zod', 'react-router', 'react-router-dom'] },
 });

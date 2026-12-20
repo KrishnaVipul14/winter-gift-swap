@@ -99,6 +99,7 @@ export function AuthForm({ onReady, initialStage = 'signin' }: {
       ? <p className="notice" role="status">Face check complete. Create your account within five minutes, then verify your campus email.</p>
       : <FaceCheck email={email} onVerified={setFaceProof} />)}
     {stage === 'signup' && <p className="muted">{configured ? 'Signup includes a camera face check and an email confirmation code.' : 'Camera and email verification run in the connected campus app.'}</p>}
+    {stage === 'signup' && <p className="muted">Then complete your name, age, college and campus location during profile setup.</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
     <button className="button primary" disabled={busy || (configured && stage === 'signup' && !faceProof)}>{busy ? 'Working…' : labels[stage]} <ArrowRight size={16} /></button>

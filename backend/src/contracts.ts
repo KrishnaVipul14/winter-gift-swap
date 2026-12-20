@@ -7,7 +7,8 @@ export function budgetGroup(tier: BudgetTier): BudgetTier {
 export function compatibleBudgets(a: BudgetTier, b: BudgetTier) {
   return a === b || ((a === '700_PLUS' || b === '700_PLUS') && budgetGroup(a) === budgetGroup(b));
 }
-export type ProfileDetails = { displayName: string; age: number; interests: string };
+export type CampusLocation = { state: string; city: string; college: string };
+export type ProfileDetails = { displayName: string; age: number; interests: string; location?: CampusLocation; suggestedCollege?: string };
 export type Wishlist = { name: string; category: typeof categories[number] }[];
 export type VibeInput = { version: 1; answers: number[]; hobbies: string[] };
 export type VibeFeatures = { hobbyCategories: string[]; wishlistCategories: string[]; generatedAt: string; source: string };
@@ -22,7 +23,7 @@ export type Profile = {
   verifiedSwaps: number;
   aiFallback: boolean;
 };
-export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary };
+export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary; isDemo?: boolean };
 
 export type Match = {
   matchId: string;
@@ -68,7 +69,13 @@ export type LockView = Spot & {
 };
 
 export type Keepsakes = { photos: { uploaderId: string; url: string }[]; expiresInSec: number };
+export type WishlistRequest = { userId: string; peer: Card; createdAt: string; status: 'PENDING' | 'ACCEPTED' | 'DECLINED'; matchId?: string; initiatedByYou?: boolean };
+export type WishlistRequests = { incoming: WishlistRequest[]; outgoing: WishlistRequest[] };
+export type PastMeetup = { matchId: string; lock: LockView; canMeetAgain: boolean };
 
 export type MeetupReview = { punctuality: number; communication: number; respect: number; energy: number; rating: number };
 export type ReviewSummary = { count: number; averageRating: number; vibeTags: string[] };
 export type ReviewState = { review: MeetupReview | null; summary: ReviewSummary };
+
+export type PendingMeetupReview = { lockId: string; spotName: string; meetupTime: string };
+export type ChatStarterState = { suggestions: string[]; source: 'ai' | 'fallback' };

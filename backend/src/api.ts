@@ -1,9 +1,10 @@
 import { faceVerified, verifyAccountFace } from './face-verification';
+import { demoProfileIds } from './demo-profiles';
 import { complete } from './vibe';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
-import { icebreaker, generateVibe } from './ai';
+import { icebreaker, generateVibe, chatStarters } from './ai';
 import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
 import { compatibleBudgets } from './contracts';
 import { campusIdentity } from './signup';
@@ -63,7 +64,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       const input = profileInput.parse(body);
       if (input.age !== undefined && input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const profile = await store.getProfile(id);
-      const age = input.age ?? profile?.age;
+      const age = input.details?.age ?? input.age ?? profile?.age;
       if (age === undefined) return failure(400, 'INVALID_INPUT', 'Enter your age.');
       if (age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const vibe = input.vibe ?? profile?.vibe;
@@ -72,7 +73,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       const generated = vibe && changed ? await generateVibe(input.wishlist, vibe) : {};
       const now = new Date().toISOString();
       const updated = {
-        vibeTags: [], budgetTier: '300_700' as const, surpriseIdeas: [], aiFallback: true, ...profile, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
+        vibeTags: [], budgetTier: '300_700' as const, surpriseIdeas: [], aiFallback: true, ...profile, ...input.details, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
         ...generated, ...(vibe && { vibe }),
         ...(profile?.tagsEdited && { vibeTags: profile.vibeTags }), ...(input.vibeTags && { vibeTags: input.vibeTags, tagsEdited: true }), ...(profile && { budgetTier: profile.budgetTier }), repScore: profile?.repScore ?? 100, verifiedSwaps: profile?.verifiedSwaps ?? 0,
         priorityBoost: profile?.priorityBoost ?? false, createdAt: profile?.createdAt ?? now, updatedAt: now,
@@ -86,6 +87,34 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     }
     if (['GET /deck', 'POST /swipes'].includes(event.routeKey) && !complete(profile)) return failure(403, 'VIBE_REQUIRED', 'Complete your vibe questions before discovery.');
     switch (event.routeKey) {
+      case 'POST /account/presence': {
+        const input = z.object({ sessionId: z.string().uuid(), active: z.boolean() }).strict().parse(body);
+        await store.recordPresence(id, input.sessionId, input.active);
+        return json(200, { recorded: true });
+      }
+      case 'GET /users/{id}/presence': {
+        const targetId = userId.parse(event.pathParameters?.id);
+        const target = await store.getProfile(targetId);
+        if (!target || target.campus !== profile.campus || await store.blocked(id, targetId)) return json(200, { online: false });
+        return json(200, { online: await store.onlineNow(targetId) });
+      }
+      case 'GET /matches/{id}/starters': {
+        const match = await store.getMatch(event.pathParameters?.id ?? '');
+        if (!match || store.matchClosed(match) || (match.userA !== id && match.userB !== id)) {
+          return failure(403, 'FORBIDDEN', 'This chat is available to its participants.');
+        }
+        const peer = await store.getProfile(match.userA === id ? match.userB : match.userA);
+        if (!peer) return failure(404, 'PROFILE_UNAVAILABLE', 'This exchange is unavailable.');
+        const cached = await store.getChatStarters(match.matchId, id);
+        if (cached?.ownerVersion === profile.updatedAt && cached.peerVersion === peer.updatedAt) {
+          return json(200, { suggestions: cached.suggestions, source: cached.source });
+        }
+        const suggestions = await chatStarters(profile, peer);
+        await store.saveChatStarters(match, id, suggestions, profile.updatedAt, peer.updatedAt);
+        return json(200, suggestions);
+      }
+      case 'GET /reviews/pending':
+        return json(200, { meetups: await store.pendingMeetupReviews(id) });
       case 'GET /profile/vibe':
         return json(200, { vibe: profile.vibe ?? null, vibeTags: profile.vibeTags });
       case 'PUT /profile/vibe': {
@@ -122,12 +151,30 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         if (!Number.isInteger(limit) || limit < 1 || limit > 10) return failure(400, 'INVALID_LIMIT', 'Choose a limit from 1 to 10.');
         return json(200, await store.deck(profile, limit));
       }
-      case 'POST /swipes': {
-        const { targetId, direction } = swipeInput.parse(body);
+      case 'GET /wishlist/requests':
+        return json(200, await store.wishlistRequests(profile));
+      case 'GET /meetups/history':
+        return json(200, await store.pastMeetups(id));
+      case 'POST /swipes':
+      case 'POST /wishlist/requests/{id}': {
+        const requestAction = event.routeKey === 'POST /wishlist/requests/{id}';
+        const decision = requestAction ? z.object({ decision: z.enum(['ACCEPT', 'REJECT']) }).strict().parse(body).decision : undefined;
+        const { targetId, direction } = requestAction
+          ? { targetId: userId.parse(event.pathParameters?.id), direction: 'RIGHT' as const } : swipeInput.parse(body);
+        if (decision === 'REJECT') {
+          await store.declineRequest(id, targetId);
+          return json(200, { rejected: true });
+        }
+        if (requestAction && !complete(profile)) return failure(403, 'VIBE_REQUIRED', 'Complete your vibe questions before accepting requests.');
+        if (demoProfileIds.includes(targetId)) {
+          if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'This demo wishlist was already requested.');
+          return json(200, { matched: false, demo: true });
+        }
         const target = await store.getProfile(targetId);
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
             || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
-        if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'You already swiped on this wishlist.');
+        if (requestAction && !await store.reciprocal(id, targetId)) return failure(409, 'REQUEST_UNAVAILABLE', 'This request is no longer available.');
+        if (!await store.saveSwipe(id, targetId, direction, true, requestAction)) return failure(409, 'ALREADY_SWIPED', 'This request changed. Reload your requests.');
         if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });
         const [userA, userB] = [id, targetId].sort();
         const matchId = userA + '_' + userB;

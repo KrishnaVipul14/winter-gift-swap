@@ -1,11 +1,13 @@
+import { demoProfiles } from './demo-profiles';
+import { suggestedCollege } from './locations';
 import { faceVerified } from './face-verification';
-import type { VibeInput, VibeFeatures } from './contracts';
+import type { VibeInput, VibeFeatures, WishlistRequests, WishlistRequest, PastMeetup } from './contracts';
 import { complete, compare, explanations } from './vibe';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
 import { summarizeReviews, type StoredReview } from './review-summary';
-import type { MeetupReview } from './contracts';
+import type { MeetupReview, PendingMeetupReview, ChatStarterState } from './contracts';
 import { budgetGroup, compatibleBudgets } from './contracts';
 import type { ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
@@ -19,12 +21,12 @@ const profileKey = (id: string) => ({ PK: user(id), SK: 'PROFILE' });
 const tierKey = (campus: string, tier: BudgetTier) => `CAMPUS#${campus}#TIER#${budgetGroup(tier)}`;
 const repKey = (rep: number, id: string) => `REP#${String(rep).padStart(4, '0')}#${id}`;
 
-export type StoredProfile = Profile & { vibe?: VibeInput; features?: VibeFeatures; tagsEdited?: boolean; email: string; campus: string; age: number; createdAt: string; updatedAt: string; priorityBoost: boolean; displayName?: string; interests?: string };
+export type StoredProfile = Profile & { location?: ProfileDetails['location']; vibe?: VibeInput; features?: VibeFeatures; tagsEdited?: boolean; email: string; campus: string; age: number; createdAt: string; updatedAt: string; priorityBoost: boolean; displayName?: string; interests?: string };
 export function publicProfile(profile: StoredProfile): Profile {
   const { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback } = profile;
   return { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback, vibeComplete: Boolean(complete(profile)) };
 }
-export function card(profile: StoredProfile): Card {
+export function card(profile: Pick<StoredProfile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore' | 'verifiedSwaps'>): Card {
   const { userId, wishlist, vibeTags, repScore, verifiedSwaps } = profile;
   return { userId, wishlist, vibeTags, repScore, sharedInterests: [], verifiedSwapper: verifiedSwaps > 0 };
 }
@@ -62,15 +64,20 @@ export async function saveProfile(profile: StoredProfile, previous?: StoredProfi
 }
 
 export function profileDetails(profile: StoredProfile): ProfileDetails {
-  return { displayName: profile.displayName ?? '', age: profile.age, interests: profile.interests ?? '' };
+  const suggestion = suggestedCollege(profile.campus);
+  return { displayName: profile.displayName ?? '', age: profile.age, interests: profile.interests ?? '',
+    ...(profile.location && { location: profile.location }), ...(suggestion && { suggestedCollege: suggestion }) };
 }
 
 export async function setProfileDetails(profile: StoredProfile, details: ProfileDetails) {
   await db.send(new UpdateCommand({
     TableName: table(), Key: profileKey(profile.userId),
-    UpdateExpression: 'SET displayName = :name, age = :age, interests = :interests, updatedAt = :updated',
+    UpdateExpression: 'SET displayName = :name, age = :age, interests = :interests, updatedAt = :updated' +
+      (details.location ? ', #location = :location' : ''),
+    ...(details.location && { ExpressionAttributeNames: { '#location': 'location' } }),
     ConditionExpression: 'attribute_exists(PK) AND updatedAt = :previous',
     ExpressionAttributeValues: { ':name': details.displayName, ':age': details.age, ':interests': details.interests,
+      ...(details.location && { ':location': details.location }),
       ':updated': new Date().toISOString(), ':previous': profile.updatedAt },
   }));
 }
@@ -95,29 +102,100 @@ export async function deck(profile: StoredProfile, limit: number) {
   const excluded = new Set<unknown>([profile.userId]);
   for (const item of items) {
     if (item.otherUserId) excluded.add(item.otherUserId);
-    if (typeof item.SK === 'string' && /^(SWIPE|BLOCK|BLOCKEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
+    if (typeof item.SK === 'string' && (/^(BLOCK|BLOCKEDBY)#/.test(item.SK) || (item.SK.startsWith('SWIPE#') && item.direction === 'RIGHT'))) excluded.add(item.SK.split('#')[1]);
   }
   const eligible = (candidates as StoredProfile[])
     .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier));
   const checks = await Promise.all(eligible.map(candidate => faceVerified(candidate.userId, candidate.email)));
-  const selected = eligible.filter((_, index) => checks[index])
+  const people = eligible.filter((_, index) => checks[index]);
+  const demos = people.length < Math.min(6, limit) ? demoProfiles(profile).filter(candidate => !excluded.has(candidate.userId)) : [];
+  const selected = [...people.map(candidate => ({ ...candidate, isDemo: false })), ...demos]
     .sort((a, b) => compare(a, b, profile))
     .slice(0, limit);
-  return Promise.all(selected.map(async candidate => ({ ...card(candidate), sharedInterests: explanations(profile, candidate), reviewSummary: await reviewSummary(candidate.userId) })));
+  return Promise.all(selected.map(async candidate => ({
+    ...card(candidate), isDemo: candidate.isDemo, sharedInterests: explanations(profile, candidate),
+    ...(candidate.isDemo ? {} : { reviewSummary: await reviewSummary(candidate.userId) }),
+  })));
+
 }
 
-export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT') {
+export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT', trackRequest = false, acceptRequest = false) {
   try {
-    await db.send(new PutCommand({
-      TableName: table(), Item: { PK: user(actor), SK: 'SWIPE#' + target, direction, createdAt: new Date().toISOString() },
-      ConditionExpression: 'attribute_not_exists(PK) OR direction = :direction',
-      ExpressionAttributeValues: { ':direction': direction },
-    }));
+    const swipe = {
+      TableName: table(), Item: { PK: user(actor), SK: 'SWIPE#' + target, direction, createdAt: new Date().toISOString(),
+        ...(acceptRequest && { reply: true }) },
+      ConditionExpression: 'attribute_not_exists(PK) OR direction = :direction OR direction = :left',
+      ExpressionAttributeValues: { ':direction': direction, ':left': 'LEFT' },
+    };
+    if (trackRequest && direction === 'RIGHT') {
+      await db.send(new TransactWriteCommand({ TransactItems: [
+        { Put: swipe },
+        { Update: { TableName: table(), Key: { PK: user(target), SK: 'REQUEST#' + actor },
+          UpdateExpression: 'SET #status = if_not_exists(#status, :pending), createdAt = if_not_exists(createdAt, :now)',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: { ':pending': 'PENDING', ':now': swipe.Item.createdAt } } },
+        ...(acceptRequest ? [{ Update: { TableName: table(), Key: { PK: user(actor), SK: 'REQUEST#' + target },
+          UpdateExpression: 'SET #status = :accepted', ConditionExpression: '#status = :pending OR #status = :accepted',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: { ':accepted': 'ACCEPTED', ':pending': 'PENDING' } } }] : []),
+      ] }));
+    } else await db.send(new PutCommand(swipe));
   } catch (error) {
-    if (!isConditional(error)) throw error;
+    if (!isConditional(error) && !(error instanceof Error && error.name === 'TransactionCanceledException')) throw error;
     return false;
   }
   return true;
+}
+
+export async function declineRequest(actor: string, requester: string) {
+  await db.send(new UpdateCommand({ TableName: table(), Key: { PK: user(actor), SK: 'REQUEST#' + requester },
+    UpdateExpression: 'SET #status = :declined', ConditionExpression: '#status = :pending',
+    ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':pending': 'PENDING', ':declined': 'DECLINED' } }));
+}
+
+export async function wishlistRequests(profile: StoredProfile): Promise<WishlistRequests> {
+  const actor = profile.userId;
+  const [incomingRows, outgoingRows] = await Promise.all([userItems(actor, 'REQUEST#'), userItems(actor, 'SWIPE#')]);
+  async function entry(row: Record<string, unknown>, incoming: boolean): Promise<WishlistRequest | null> {
+    const peerId = String(row.SK).slice(incoming ? 8 : 6);
+    if (peerId.startsWith('demo-') || (incoming ? !['PENDING', 'ACCEPTED'].includes(String(row.status)) : row.direction !== 'RIGHT')) return null;
+    const matchId = [actor, peerId].sort().join('_');
+    const [peer, match, request] = await Promise.all([getProfile(peerId), getMatch(matchId),
+      incoming ? Promise.resolve(row) : get(user(peerId), 'REQUEST#' + actor)]);
+    if (!peer || peer.campus !== profile.campus || await blocked(actor, peerId) || (match && matchClosed(match))) return null;
+    if (incoming && (match || !await reciprocal(actor, peerId))) return null;
+    const status = match ? 'ACCEPTED' : request?.status === 'DECLINED' ? 'DECLINED' : 'PENDING';
+    return { userId: peerId, peer: card(peer), createdAt: String(row.createdAt ?? ''), status,
+      ...(!incoming && { initiatedByYou: row.reply !== true }), ...(match && { matchId }) };
+  }
+  const clean = (rows: (WishlistRequest | null)[]) => rows.filter((row): row is WishlistRequest => row !== null)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const [incoming, outgoing] = await Promise.all([
+    Promise.all(incomingRows.map(row => entry(row, true))), Promise.all(outgoingRows.map(row => entry(row, false))),
+  ]);
+  return { incoming: clean(incoming), outgoing: clean(outgoing) };
+}
+
+function meetupHistoryWrites(lock: Pick<LockRecord, 'lockId' | 'matchId' | 'userA' | 'userB' | 'meetupTime'>) {
+  return [lock.userA, lock.userB].map(actor => ({ Put: { TableName: table(), Item: {
+    PK: user(actor), SK: 'MEETUP#' + lock.lockId, lockId: lock.lockId, matchId: lock.matchId, meetupTime: lock.meetupTime,
+  } } }));
+}
+
+export async function pastMeetups(actor: string): Promise<PastMeetup[]> {
+  const [history, pointers] = await Promise.all([userItems(actor, 'MEETUP#'), userItems(actor, 'MATCH#')]);
+  const matches = await Promise.all(pointers.filter(row => typeof row.matchId === 'string').map(row => getMatch(row.matchId as string)));
+  const ids = new Set(history.filter(row => typeof row.lockId === 'string').map(row => row.lockId as string));
+  matches.forEach(match => { if (match?.activeLockId) ids.add(match.activeLockId); });
+  const rows = await Promise.all([...ids].map(async id => {
+    const lock = await getLock(id);
+    if (!lock || (lock.userA !== actor && lock.userB !== actor) || lock.status === 'LOCKED' || lock.status === 'CANCELLED') return null;
+    const match = await getMatch(lock.matchId);
+    return { matchId: lock.matchId, lock: lockView(lock), canMeetAgain: Boolean(match && !matchClosed(match) &&
+      lock.outcome && ['VERIFIED_SWAP', 'BOTH_PRESENT_NO_QR'].includes(lock.outcome)) };
+  }));
+  return rows.filter((row): row is PastMeetup => row !== null)
+    .sort((a, b) => b.lock.meetupTime.localeCompare(a.lock.meetupTime));
 }
 
 export async function reciprocal(actor: string, target: string) {
@@ -325,6 +403,7 @@ export async function confirmMeetup(match: Match, draft: MeetupDraft, actor: str
   };
   await db.send(new TransactWriteCommand({ TransactItems: [
     { Put: { TableName: table(), Item: { PK: 'LOCK#' + lockId, SK: 'META', ...lock }, ConditionExpression: 'attribute_not_exists(PK)' } },
+    ...meetupHistoryWrites(lock),
     { Update: meetupUpdate(match, next, lockId, peer) },
     ...[userA, userB].map(id => ({ Update: { TableName: table(), Key: { PK: user(id), SK: matchKey(matchId) },
       UpdateExpression: 'SET #status = :locked', ExpressionAttributeNames: { '#status': 'status' },
@@ -421,6 +500,7 @@ export async function resolveLock(lockId: string) {
             ':b': lock.userBCheckedIn, ':qr': lock.qrVerified, ...((lock.userAScannedB || lock.userBScannedA) && { ':yes': true }) },
         } },
         ...profileUpdates,
+        ...(matchStatus === 'COMPLETED' ? pendingReviewWrites(lock) : []),
         ...[{ PK: pk, SK: 'META' }, ...[lock.userA, lock.userB].map(id => ({ PK: user(id), SK: pk }))].map(Key => ({
           Update: { TableName: table(), Key, UpdateExpression: 'SET #status = :status',
             ConditionExpression: '#status = :locked', ExpressionAttributeNames: { '#status': 'status' },
@@ -502,9 +582,37 @@ export async function meetupReview(lock: LockRecord, actor: string) {
     summary: await reviewSummary(peer) };
 }
 
+function pendingReviewWrites(lock: LockRecord) {
+  return [lock.userA, lock.userB].map(actor => ({ Put: {
+    TableName: table(), Item: { PK: user(actor), SK: 'REVIEW_PENDING#' + lock.lockId, lockId: lock.lockId },
+  } }));
+}
+
+export async function pendingMeetupReviews(actor: string): Promise<PendingMeetupReview[]> {
+  const [pending, pointers] = await Promise.all([userItems(actor, 'REVIEW_PENDING#'), userItems(actor, 'MATCH#')]);
+  const currentMatches = await Promise.all(pointers
+    .filter(pointer => typeof pointer.matchId === 'string')
+    .map(pointer => getMatch(pointer.matchId as string)));
+  const ids = new Set<string>(pending.filter(row => typeof row.lockId === 'string').map(row => row.lockId as string));
+  // Include completed meetups created before the pending-review queue existed.
+  currentMatches.forEach(match => { if (match && !matchClosed(match) && match.activeLockId) ids.add(match.activeLockId); });
+  const reviews = await Promise.all([...ids].map(async id => {
+    const lock = await getLock(id);
+    if (!lock || (lock.userA !== actor && lock.userB !== actor) || !reviewEligible(lock)) return null;
+    const match = await getMatch(lock.matchId);
+    if (!match || matchClosed(match)) return null;
+    const peer = actor === lock.userA ? lock.userB : lock.userA;
+    if (await get(user(peer), 'REVIEW#' + lock.lockId + '#' + actor)) return null;
+    return { lockId: lock.lockId, spotName: lock.spotName, meetupTime: lock.meetupTime };
+  }));
+  return reviews.filter((row): row is PendingMeetupReview => row !== null)
+    .sort((a, b) => a.meetupTime.localeCompare(b.meetupTime) || a.lockId.localeCompare(b.lockId));
+}
+
 export async function saveMeetupReview(lock: LockRecord, actor: string, review: MeetupReview) {
   const peer = actor === lock.userA ? lock.userB : lock.userA;
   await db.send(new TransactWriteCommand({ TransactItems: [
+    { Delete: { TableName: table(), Key: { PK: user(actor), SK: 'REVIEW_PENDING#' + lock.lockId } } },
     { ConditionCheck: { TableName: table(), Key: { PK: 'LOCK#' + lock.lockId, SK: 'META' },
       ConditionExpression: '#status <> :cancelled AND (qrVerified = :yes OR outcome = :verified OR outcome = :both)',
       ExpressionAttributeNames: { '#status': 'status' },
@@ -522,6 +630,8 @@ export async function repeatMeetup(match: Match, lock: LockRecord) {
   const draft: MeetupDraft = { spotName: lock.spotName, spotAddress: lock.spotAddress, spotLat: lock.spotLat, spotLng: lock.spotLng,
     meetupTime: null, revision: (match.meetup?.revision ?? 0) + 1, userAConfirmed: false, userBConfirmed: false, demoMode: lock.demoMode };
   await db.send(new TransactWriteCommand({ TransactItems: [
+    ...pendingReviewWrites(lock),
+    ...meetupHistoryWrites(lock),
     { Update: { TableName: table(), Key: { PK: matchKey(match.matchId), SK: 'META' },
       UpdateExpression: 'SET #status = :chat, meetup = :draft REMOVE activeLockId, activeProposalMessageId',
       ConditionExpression: '#status = :completed AND activeLockId = :lock',
@@ -531,4 +641,32 @@ export async function repeatMeetup(match: Match, lock: LockRecord) {
       UpdateExpression: 'SET #status = :chat', ConditionExpression: '#status = :completed',
       ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':chat': 'CHATTING', ':completed': 'COMPLETED' } } })),
   ] }));
+}
+
+export async function getChatStarters(matchId: string, actor: string) {
+  return await get(matchKey(matchId), 'STARTERS#' + actor) as
+    (ChatStarterState & { ownerVersion: string; peerVersion: string }) | undefined;
+}
+
+export async function saveChatStarters(match: Match, actor: string, state: ChatStarterState,
+  ownerVersion: string, peerVersion: string) {
+  await db.send(new TransactWriteCommand({ TransactItems: [
+    { ConditionCheck: { TableName: table(), Key: { PK: matchKey(match.matchId), SK: 'META' },
+      ConditionExpression: '#status <> :blocked AND #status <> :unmatched',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':unmatched': 'UNMATCHED' } } },
+    { Put: { TableName: table(), Item: { PK: matchKey(match.matchId), SK: 'STARTERS#' + actor,
+      ...state, ownerVersion, peerVersion, createdAt: new Date().toISOString() } } },
+  ] }));
+}
+
+export async function recordPresence(actor: string, sessionId: string, active: boolean) {
+  const now = Math.floor(Date.now() / 1000);
+  await db.send(new PutCommand({ TableName: table(), Item: {
+    PK: user(actor), SK: 'PRESENCE#' + sessionId, lastActiveAt: active ? now : 0, expiresAt: now + 120,
+  } }));
+}
+
+export async function onlineNow(actor: string) {
+  const cutoff = Math.floor(Date.now() / 1000) - 90;
+  return (await userItems(actor, 'PRESENCE#')).some(row => typeof row.lastActiveAt === 'number' && row.lastActiveAt > cutoff);
 }

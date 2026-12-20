@@ -208,6 +208,30 @@ Resources:
             ApiId: !Ref Api
             Path: /profile/vibe
             Method: PUT
+        AccountPresence:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/presence
+            Method: POST
+        UserPresence:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /users/{id}/presence
+            Method: GET
+        ChatStarters:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /matches/{id}/starters
+            Method: GET
+        PendingMeetupReviews:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /reviews/pending
+            Method: GET
         GetMeetupReview:
           Type: HttpApi
           Properties:
@@ -316,6 +340,24 @@ Resources:
             ApiId: !Ref Api
             Path: "/swipes"
             Method: POST
+        WishlistRequests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /wishlist/requests
+            Method: GET
+        ReplyWishlistRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /wishlist/requests/{id}
+            Method: POST
+        MeetupHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /meetups/history
+            Method: GET
         Matches:
           Type: HttpApi
           Properties:

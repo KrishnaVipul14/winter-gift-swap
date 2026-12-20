@@ -34,6 +34,7 @@ interface LocalSessionState {
   deckIds: string[];
   blockedIds?: string[];
   profileDetails?: ProfileDetails;
+  acceptedIds?: string[];
   matches: MatchCard[];
   messages: Record<string, ThreadMessage[]>;
   meetups: Record<string, MeetupState>;
@@ -41,7 +42,7 @@ interface LocalSessionState {
 
 export const sampleDeckCards: Card[] = [
   {
-    userId: 'sample-1',
+    userId: 'sample-1', isDemo: true,
     repScore: 112,
     sharedInterests: [],
     verifiedSwapper: true,
@@ -53,7 +54,7 @@ export const sampleDeckCards: Card[] = [
     ],
   },
   {
-    userId: 'sample-2',
+    userId: 'sample-2', isDemo: true,
     repScore: 105,
     sharedInterests: [],
     verifiedSwapper: true,
@@ -65,7 +66,7 @@ export const sampleDeckCards: Card[] = [
     ],
   },
   {
-    userId: 'sample-3',
+    userId: 'sample-3', isDemo: true,
     repScore: 100,
     sharedInterests: [],
     verifiedSwapper: false,
@@ -77,7 +78,7 @@ export const sampleDeckCards: Card[] = [
     ],
   },
   {
-    userId: 'sample-4',
+    userId: 'sample-4', isDemo: true,
     repScore: 118,
     sharedInterests: [],
     verifiedSwapper: true,
@@ -204,13 +205,13 @@ export function getLocalDeck(): Card[] {
   const remaining = state?.deckIds ?? sampleDeckCards.map(c => c.userId);
   if (!state?.profile?.vibeComplete || !state.vibe) return [];
   const owner = { ...state.profile, vibe: state.vibe, features: deterministicFeatures(state.profile.wishlist, state.vibe) };
-  return sampleDeckCards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,sharedInterests:explanations(owner,c)}));
+  return sampleDeckCards.filter(card => remaining.includes(card.userId)).map(card => ({...card, vibe: {version: 1 as const, answers:[3,3,3,3,3], hobbies:card.vibeTags}, features:deterministicFeatures(card.wishlist,{version:1,answers:[3,3,3,3,3],hobbies:card.vibeTags})})).sort((a,b)=>compare(a,b,owner)).map(c=>({userId:c.userId,wishlist:c.wishlist,vibeTags:c.vibeTags,repScore:c.repScore,verifiedSwapper:c.verifiedSwapper,isDemo:true,sharedInterests:explanations(owner,c)}));
 }
 
 export function resetLocalDeck(): Card[] {
   const state = readState();
   if (state) {
-    const matchedPeers = new Set([...state.matches.map(m => m.peer.userId), ...(state.blockedIds ?? [])]);
+    const matchedPeers = new Set([...state.matches.map(m => m.peer.userId), ...(state.blockedIds ?? []), ...(state.acceptedIds ?? [])]);
     state.deckIds = sampleDeckCards.filter(c => !matchedPeers.has(c.userId)).map(c => c.userId);
     writeState(state);
   }
@@ -222,6 +223,7 @@ export function swipeLocal(targetId: string, direction: 'LEFT' | 'RIGHT'): { mat
   if (!state?.profile?.vibeComplete) throw new Error('VIBE_REQUIRED');
   if (!state || state.blockedIds?.includes(targetId)) return { matched: false };
   state.deckIds = state.deckIds.filter(id => id !== targetId);
+  if (direction === 'RIGHT') state.acceptedIds = [...new Set([...(state.acceptedIds ?? []), targetId])];
 
   if (direction === 'RIGHT' && mutualSampleIds.has(targetId)) {
     const existing = state.matches.find(m => m.peer.userId === targetId);
@@ -263,7 +265,7 @@ export function swipeLocal(targetId: string, direction: 'LEFT' | 'RIGHT'): { mat
 }
 
 export function getLocalMatches(): MatchCard[] {
-  return readState()?.matches ?? [];
+  return (readState()?.matches ?? []).map(match => ({ ...match, peer: { ...match.peer, isDemo: true } }));
 }
 
 export function getLocalMessages(matchId: string): ThreadMessage[] {
