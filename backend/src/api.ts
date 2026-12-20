@@ -151,8 +151,21 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         if (!Number.isInteger(limit) || limit < 1 || limit > 10) return failure(400, 'INVALID_LIMIT', 'Choose a limit from 1 to 10.');
         return json(200, await store.deck(profile, limit));
       }
-      case 'POST /swipes': {
-        const { targetId, direction } = swipeInput.parse(body);
+      case 'GET /wishlist/requests':
+        return json(200, await store.wishlistRequests(profile));
+      case 'GET /meetups/history':
+        return json(200, await store.pastMeetups(id));
+      case 'POST /swipes':
+      case 'POST /wishlist/requests/{id}': {
+        const requestAction = event.routeKey === 'POST /wishlist/requests/{id}';
+        const decision = requestAction ? z.object({ decision: z.enum(['ACCEPT', 'REJECT']) }).strict().parse(body).decision : undefined;
+        const { targetId, direction } = requestAction
+          ? { targetId: userId.parse(event.pathParameters?.id), direction: 'RIGHT' as const } : swipeInput.parse(body);
+        if (decision === 'REJECT') {
+          await store.declineRequest(id, targetId);
+          return json(200, { rejected: true });
+        }
+        if (requestAction && !complete(profile)) return failure(403, 'VIBE_REQUIRED', 'Complete your vibe questions before accepting requests.');
         if (demoProfileIds.includes(targetId)) {
           if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'This demo wishlist was already requested.');
           return json(200, { matched: false, demo: true });
@@ -160,7 +173,8 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const target = await store.getProfile(targetId);
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
             || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');
-        if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'You already swiped on this wishlist.');
+        if (requestAction && !await store.reciprocal(id, targetId)) return failure(409, 'REQUEST_UNAVAILABLE', 'This request is no longer available.');
+        if (!await store.saveSwipe(id, targetId, direction, true, requestAction)) return failure(409, 'ALREADY_SWIPED', 'This request changed. Reload your requests.');
         if (direction === 'LEFT' || !await store.reciprocal(id, targetId)) return json(200, { matched: false });
         const [userA, userB] = [id, targetId].sort();
         const matchId = userA + '_' + userB;

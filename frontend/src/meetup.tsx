@@ -71,6 +71,7 @@ export function LockedMeetup({ actor }: { actor: string }) {
   const { lockId } = useParams();
   const { state } = useLocation();
   const meetupPath = typeof state?.meetupPath === 'string' && /^\/chat\/[^/]+\/meetup$/.test(state.meetupPath) ? state.meetupPath : undefined;
+  const fromHistory = state?.fromHistory === true;
   const [lock, setLock] = useState<LockView>();
   const [qr, setQr] = useState<RotatingQr>();
   const [showQr, setShowQr] = useState(false);
@@ -183,9 +184,10 @@ export function LockedMeetup({ actor }: { actor: string }) {
   const open = lock && now < Date.parse(lock.evaluateAt) && (lock.demoMode || now >= Date.parse(lock.meetupTime) - 15 * 60_000);
   const remaining = lock ? Math.max(0, Math.ceil((Date.parse(lock.evaluateAt) - now) / 1000)) : 0;
   return <section className="content-card frost-form form-stack">
-    <Link className="button secondary page-back" to={meetupPath ?? '/matches'}>
-      <ArrowLeft size={17} aria-hidden="true" /> {meetupPath ? 'Back to meetup' : 'Back to matches'}
+    <Link className="button secondary page-back" to={fromHistory ? '/wishlist/meetups' : meetupPath ?? '/matches'}>
+      <ArrowLeft size={17} aria-hidden="true" /> {fromHistory ? 'Back to past meetups' : meetupPath ? 'Back to meetup' : 'Back to matches'}
     </Link>
+    {!fromHistory && <Link className="text-button" to="/wishlist/meetups">Past meetups and private photos</Link>}
     <h1>Meetup check-in</h1>
     {lock ? <>
       <div className="venue-summary"><MapPin size={20} aria-hidden="true" />

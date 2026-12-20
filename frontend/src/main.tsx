@@ -32,6 +32,7 @@ import { AccountFaceCheck } from './account-face-check';
 import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfileCompletionGate, ProfilePage } from './profile';
+import { WishlistActivity } from './wishlist-activity';
 import { budgetLabels, WishlistBudget } from './budget';
 import { LegalPage, legalPages } from './legal';
 import './style.css';
@@ -562,6 +563,7 @@ function App() {
                   <NavLink to="/deck">
                     <Compass size={19} /> Discover
                   </NavLink>
+                  <NavLink to="/wishlist"><Gift size={19} /> Wishlist</NavLink>
                   <NavLink to="/matches" className={/^\/(chat|lock)\//.test(pathname) ? 'active-section' : undefined}>
                     <MessageCircle size={19} /> Matches
                     {(configured ? matchCount : getLocalMatches().length) > 0 && (
@@ -621,6 +623,7 @@ function App() {
                 />
                 <Route path="/profile/vibe" element={<VibeEditor onSave={setProfile} />} />
                 <Route path="/profile" element={profile ? <ProfilePage profile={profile} /> : <Navigate replace to="/onboarding" />} />
+                <Route path="/wishlist/*" element={profile ? <WishlistActivity actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="/profile/wishlist" element={profile ? (
                   <section className="frost-form form-stack wishlist-page">
                     <Link className="button secondary page-back" to="/profile"><ArrowLeft size={17} aria-hidden="true" /> Back to profile</Link>

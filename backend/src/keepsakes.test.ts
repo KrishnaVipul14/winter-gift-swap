@@ -63,6 +63,8 @@ test('keepsakes enforce membership, verification and caller ownership across com
   assert.deepEqual((await call(a, 'GET')).body.photos.map((photo: { uploaderId: string }) => photo.uploaderId), [b]);
   lock.lockId = 'meetup-two';
   assert.deepEqual((await call(b, 'GET')).body.photos, []);
+  lock.lockId = 'meetup-one';
+  assert.deepEqual((await call(b, 'GET')).body.photos.map((photo: { uploaderId: string }) => photo.uploaderId), [b]);
   t.mock.method(S3Client.prototype, 'send', async () => { throw new Error('Storage unavailable'); });
   assert.equal((await call(a, 'GET')).status, 500);
 });

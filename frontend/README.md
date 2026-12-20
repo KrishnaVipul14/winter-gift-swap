@@ -1,6 +1,6 @@
 # Giftfold web app
 
-A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and unmatch with optional block and report.
+A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, incoming exchange requests, archived meetups and keepsakes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and unmatch with optional block and report.
 
 Discover presents one full swipe card with two stacked previews and a separated wishlist count; decorative underlay titles are omitted to keep stacked cards legible. Guide practice uses stacked cards and keeps its existing navigation. After a verified exchange or an evaluated completion where both partners were present without QR, a private five-question review covering punctuality, communication, respect, energy, and an overall 1–5 rating appears when an eligible user opens the app. The app checks for pending reviews at startup and on return to the foreground; **Later** postpones the prompt until a later app visit. Community cards show aggregate rating and count, never individual answers. Repeat meetup planning is available after eligible completion.
 
@@ -39,8 +39,10 @@ If Profile cannot load Personal Details, verify that API Gateway exposes both `G
 
 ## Walkthrough
 
+The **Wishlist** navigation tab opens **Requests** and **Past meetups**. Requests lists incoming pending/accepted exchanges and outgoing swipe statuses; accept or reject incoming requests there. Preview mode only reflects simulated matches and does not invent incoming requests. Past meetups retains each archived lock, outcome, and its private keepsake gallery across **Meet again**. Galleries load on expansion; uploads remain available only for eligible verified exchanges, and each owner can replace or delete their own photo. Use **Edit my wishlist** to return to the existing wishlist editor.
+
 1. Enter your campus email, agree to the camera face check, and capture one visible face. Create the account within five minutes, then confirm your campus email. Complete name, age, and campus state/UT, city, and college in onboarding; interests are optional. Use two approved accounts on the same domain to test the exchange.
-2. Add three or four wishlist gifts and choose a budget. Existing accounts must complete any missing name, age, or campus location after face verification. Edit saved personal and campus details from **Profile**. Open **Wishlist** from Profile to update gifts and budget.
+2. Add three or four wishlist gifts and choose a budget. Existing accounts must complete any missing name, age, or campus location after face verification. Edit saved personal and campus details from **Profile**. Open **Edit my wishlist** from the **Wishlist** tab to update gifts and budget.
 3. Request an exchange from both accounts, then open the private DM from **Matches**.
 4. Open **Meetup** from Matches or the DM. Propose a venue and a future time in IST. Either partner can suggest a change or reply later. The plan locks after both confirm the same revision.
 5. Open check-in and tap **I’m Here** when the check-in window opens. Use the partner’s QR or the copy-and-paste code. After a verified exchange, each participant can share one meetup keepsake photo, visible to both participants. You can replace or delete your own photo.

@@ -22,7 +22,9 @@ def verify(api_url, origin):
               ("/signup/face-check", "POST", False),
               ("/account/presence", "POST", True),
               ("/users/11111111-1111-4111-8111-111111111111/presence", "GET", True),
-              ("/reviews/pending", "GET", True), ("/matches/deployment-probe/starters", "GET", True)]
+              ("/reviews/pending", "GET", True), ("/matches/deployment-probe/starters", "GET", True),
+              ("/wishlist/requests", "GET", True), ("/meetups/history", "GET", True),
+              ("/wishlist/requests/11111111-1111-4111-8111-111111111111", "POST", True)]
     for path, method, protected in routes:
         status, headers, _ = request(api_url + path, "OPTIONS", {
             "Origin": origin, "Access-Control-Request-Method": method,

@@ -361,6 +361,7 @@ function MeetupPage({ actor, matchId }: { actor: string; matchId: string }) {
       <Link className="button secondary compact-btn" to={chatPath}><ArrowLeft size={17} aria-hidden="true" /> Back to chat</Link>
       <h1>Meetup</h1>
     </header>
+    <Link className="text-button" to="/wishlist/meetups">Past meetups and private photos</Link>
     {error && <p className="error" role="status">{error} Retrying meetup details…</p>}
     {!error && !loaded && <p role="status">Loading meetup…</p>}
     {loaded && !match && <p>This exchange is unavailable.</p>}

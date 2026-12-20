@@ -10,7 +10,7 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 - A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
 - After a verified exchange or a both-present completion without QR, a private five-question review (punctuality, communication, respect, energy, and an overall 1–5 rating) appears when the app opens. **Later** postpones it until a later app visit. Community cards show average rating and review count. Participants can also plan another meetup with the same match.
 - Chat offers AI generated conversation starters based on each participant's wishlist and public interests. A starter fills the composer for editing; it is never sent automatically.
-- Use **Profile** to update your private name, age, interests, and campus location. Open **Wishlist** from Profile to edit gifts and budget. Vibe tags are generated from wishlists. Vibe-based matching is planned.
+- Use the **Wishlist** tab to review incoming requests and browse past meetups and their keepsake photos. Edit gifts and budget from **Profile**. Vibe tags are generated from wishlists. Vibe-based matching is planned.
 - Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.
 
 ## Codebase
@@ -49,7 +49,7 @@ New users can rehearse both gestures and learn how a mutual like, private DM, an
 
 ## AWS deployment checks
 
-Backend changes pushed to `main` under `backend/` deploy through GitHub Actions. The workflow runs backend and face-check checks, validates/builds the SAM template, deploys the `frostswap` stack in `ap-south-1`, then smoke-checks health, face-check routes, authentication, and browser CORS. It can also be started manually with **Deploy backend**. Set repository variables `AWS_DEPLOY_ROLE_ARN` and `FRONTEND_ORIGIN` only when overriding the workflow defaults. A frontend-only release does not create backend API routes.
+Backend changes pushed to `main` under `backend/` deploy through GitHub Actions. The workflow runs backend and face-check checks, validates/builds the SAM template, deploys the `frostswap` stack in `ap-south-1`, backfills legacy meetup and request activity pointers, then smoke-checks health, face-check and activity routes, authentication, and browser CORS. Backfill is additive and idempotent; it preserves decisions and does not alter photos. It can also be started manually with **Deploy backend**. Set repository variables `AWS_DEPLOY_ROLE_ARN` and `FRONTEND_ORIGIN` only when overriding the workflow defaults. A frontend-only release does not create backend API routes.
 
 | Check | Result |
 | --- | --- |

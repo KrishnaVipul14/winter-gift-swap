@@ -70,6 +70,9 @@ jobs:
             --no-fail-on-empty-changeset \
             --parameter-overrides "FrontendOrigin=$FRONTEND_ORIGIN"
 
+      - name: Restore existing request and meetup lookup pointers
+        run: node --import ./backend/node_modules/tsx/dist/loader.mjs backend/scripts/backfill-activity.ts --table FrostSwapTable --apply
+
       - name: Verify deployed API
         run: |
           api_url="$(aws cloudformation describe-stacks --stack-name frostswap \

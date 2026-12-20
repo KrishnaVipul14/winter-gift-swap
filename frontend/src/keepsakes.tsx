@@ -5,9 +5,10 @@ import { prepareSelfie } from './photo';
 
 type Upload = { url: string; fields: Record<string, string> };
 
-export function MeetupKeepsakes({ lockId, actor }: { lockId: string; actor: string }) {
+export function MeetupKeepsakes({ lockId, actor, allowUpload = true }: { lockId: string; actor: string; allowUpload?: boolean }) {
   const path = '/locks/' + encodeURIComponent(lockId) + '/keepsakes';
   const [photos, setPhotos] = useState<Keepsakes['photos']>([]);
+  const [loaded, setLoaded] = useState(false);
   const [photo, setPhoto] = useState<File>();
   const [preview, setPreview] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -25,6 +26,8 @@ export function MeetupKeepsakes({ lockId, actor }: { lockId: string; actor: stri
         const result = await api<Keepsakes>(path, 'GET', undefined, request.signal);
         if (request.signal.aborted) return;
         setPhotos(result.photos);
+        setLoaded(true);
+        setError('');
         delay = Math.max(1000, Math.min(delay, result.expiresInSec * 1000 - 10_000));
       } catch { if (!request.signal.aborted) setError('Photos could not refresh. Retrying shortly.'); }
       finally { if (!request.signal.aborted) timer = setTimeout(refresh, delay); }
@@ -83,9 +86,10 @@ export function MeetupKeepsakes({ lockId, actor }: { lockId: string; actor: stri
         setRevision(value => value + 1);
       }} />
     </figure>)}
-    {!photos.length && <p>No keepsake photos yet.</p>}
+    {!loaded && !error && <p role="status">Loading private photos…</p>}
+    {loaded && !photos.length && <p>No keepsake photos yet.</p>}
     {preview && <img className="selfie-preview" src={preview} alt="Your selected keepsake preview" />}
-    <label>{own ? 'Choose a replacement photo' : 'Choose your keepsake photo'}<input key={notice} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
+    {allowUpload && <label>{own ? 'Choose a replacement photo' : 'Choose your keepsake photo'}<input key={notice} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => {
       const file = event.target.files?.[0];
       setPhoto(undefined);
       if (!file) return;
@@ -95,9 +99,9 @@ export function MeetupKeepsakes({ lockId, actor }: { lockId: string; actor: stri
       }
       setError('');
       setPhoto(file);
-    }} /></label>
+    }} /></label>}
     <div className="actions">
-      <button className="button primary" disabled={busy || !photo} onClick={() => void update('upload')}>{busy ? 'Saving…' : own ? 'Replace my photo' : 'Share my photo'}</button>
+      {allowUpload && <button className="button primary" disabled={busy || !photo} onClick={() => void update('upload')}>{busy ? 'Saving…' : own ? 'Replace my photo' : 'Share my photo'}</button>}
       {own && <button className="text-button" disabled={busy} onClick={() => void update('remove')}>Delete my photo</button>}
     </div>
     {notice && <p role="status">{notice}</p>}
