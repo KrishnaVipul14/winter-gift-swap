@@ -1,8 +1,19 @@
-export const tiers = ['UNDER_300', '300_700', '700_PLUS'] as const;
+export const tiers = ['UNDER_300', '300_700', '700_1000', '1000_1500', '1500_PLUS', '700_PLUS'] as const;
 export const categories = ['BOOKS', 'STATIONERY', 'SNACKS', 'TECH', 'WINTERWEAR', 'BEAUTY', 'GAMES', 'DECOR', 'OTHER'] as const;
 export type BudgetTier = typeof tiers[number];
+export function budgetGroup(tier: BudgetTier): BudgetTier {
+  return tier === 'UNDER_300' || tier === '300_700' ? tier : '700_PLUS';
+}
+export function compatibleBudgets(a: BudgetTier, b: BudgetTier) {
+  return a === b || ((a === '700_PLUS' || b === '700_PLUS') && budgetGroup(a) === budgetGroup(b));
+}
+export type CampusLocation = { state: string; city: string; college: string };
+export type ProfileDetails = { displayName: string; age: number; interests: string; location?: CampusLocation; suggestedCollege?: string };
 export type Wishlist = { name: string; category: typeof categories[number] }[];
+export type VibeInput = { version: 1; answers: number[]; hobbies: string[] };
+export type VibeFeatures = { hobbyCategories: string[]; wishlistCategories: string[]; generatedAt: string; source: string };
 export type Profile = {
+  vibeComplete?: boolean;
   userId: string;
   wishlist: Wishlist;
   vibeTags: string[];
@@ -12,13 +23,13 @@ export type Profile = {
   verifiedSwaps: number;
   aiFallback: boolean;
 };
-export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean };
+export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary; isDemo?: boolean };
 
 export type Match = {
   matchId: string;
   userA: string;
   userB: string;
-  status: 'CHATTING' | 'LOCKED' | 'COMPLETED' | 'GHOSTED' | 'BLOCKED';
+  status: 'CHATTING' | 'LOCKED' | 'COMPLETED' | 'GHOSTED' | 'BLOCKED' | 'UNMATCHED';
   activeLockId?: string;
   createdAt: string;
   icebreaker: string;
@@ -38,7 +49,8 @@ export type MeetupDraft = Spot & {
 export type MeetupState = { draft: MeetupDraft; lockId?: string };
 export type Proposal = Spot & { proposalId: string; meetupTime: string; status: 'PROPOSED' | 'ACCEPTED' | 'SUPERSEDED' };
 export type ProposalMessage = Omit<ChatMessage, 'body'> & { type: 'SWAP_PROPOSAL'; proposalPayload: Proposal };
-export type ThreadMessage = ChatMessage | ProposalMessage;
+export type MeetupMessage = Omit<ChatMessage, 'body'> & { type: 'MEETUP'; event: 'UPDATED' | 'REJECTED'; meetupPayload: MeetupDraft };
+export type ThreadMessage = ChatMessage | ProposalMessage | MeetupMessage;
 export type Outcome = 'VERIFIED_SWAP' | 'ONE_SIDED_GHOST' | 'MUTUAL_FLAKE' | 'BOTH_PRESENT_NO_QR';
 export type QrPayload = { lockId: string; presenterId: string; token: string };
 export const reportReasons = ['HARASSMENT', 'ROMANTIC_PRESSURE', 'UNSAFE_MEETUP', 'FAKE_PROFILE', 'OTHER'] as const;
@@ -55,3 +67,15 @@ export type LockView = Spot & {
   userACheckedIn: boolean;
   userBCheckedIn: boolean;
 };
+
+export type Keepsakes = { photos: { uploaderId: string; url: string }[]; expiresInSec: number };
+export type WishlistRequest = { userId: string; peer: Card; createdAt: string; status: 'PENDING' | 'ACCEPTED' | 'DECLINED'; matchId?: string; initiatedByYou?: boolean };
+export type WishlistRequests = { incoming: WishlistRequest[]; outgoing: WishlistRequest[] };
+export type PastMeetup = { matchId: string; lock: LockView; canMeetAgain: boolean };
+
+export type MeetupReview = { punctuality: number; communication: number; respect: number; energy: number; rating: number };
+export type ReviewSummary = { count: number; averageRating: number; vibeTags: string[] };
+export type ReviewState = { review: MeetupReview | null; summary: ReviewSummary };
+
+export type PendingMeetupReview = { lockId: string; spotName: string; meetupTime: string };
+export type ChatStarterState = { suggestions: string[]; source: 'ai' | 'fallback' };

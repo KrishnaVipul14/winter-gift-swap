@@ -5,12 +5,13 @@ Parameters:
   FrontendOrigin:
     Type: String
     Default: http://localhost:5173
-  BedrockRegion:
+  OpenRouterApiKey:
     Type: String
-    Default: ap-south-1
-  BedrockModelId:
+    NoEcho: true
+    Default: ''
+  OpenRouterModel:
     Type: String
-    Default: apac.amazon.nova-lite-v1:0
+    Default: openrouter/free
   DemoModeEnabled:
     Type: String
     AllowedValues: ['true', 'false']
@@ -41,6 +42,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
       TableName: FrostSwapTable
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -80,6 +82,42 @@ Resources:
     Properties:
       CodeUri: dist/
       Handler: signup.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:DeleteItem, dynamodb:PutItem]
+              Resource: !GetAtt Table.Arn
+  FaceCheck:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.13
+      CodeUri: src/face-check/
+      Handler: index.handler
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt Table.Arn
+            - Effect: Allow
+              Action: rekognition:DetectFaces
+              Resource: '*'
+      Events:
+        Check:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /signup/face-check
+            Method: POST
+            Auth: { Authorizer: NONE }
+            RouteSettings:
+              ThrottlingBurstLimit: 5
+              ThrottlingRateLimit: 2
   Pool:
     Type: AWS::Cognito::UserPool
     Properties:
@@ -124,8 +162,8 @@ Resources:
         Variables:
           TABLE_NAME: !Ref Table
           SELFIE_BUCKET: !Ref Selfies
-          BEDROCK_MODEL_ID: !Ref BedrockModelId
-          BEDROCK_REGION: !Ref BedrockRegion
+          OPENROUTER_MODEL: !Ref OpenRouterModel
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
           DEMO_MODE_ENABLED: !Ref DemoModeEnabled
           ALLOW_DEMO_BYPASS: !Ref AllowDemoBypass
           QR_REQUIRES_BOTH_DIRECTIONS: !Ref RequireBothQrDirections
@@ -133,11 +171,11 @@ Resources:
       Policies:
         - Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem, dynamodb:Query, dynamodb:ConditionCheckItem]
               Resource: [!GetAtt Table.Arn, !Sub '${Table.Arn}/index/GSI1']
             - Effect: Allow
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
-              Resource: !Sub '${Selfies.Arn}/selfies/*'
+              Resource: [!Sub '${Selfies.Arn}/selfies/*', !Sub '${Selfies.Arn}/keepsakes/*']
             - Effect: Allow
               Action: s3:ListBucket
               Resource: !GetAtt Selfies.Arn
@@ -150,11 +188,6 @@ Resources:
             - Effect: Allow
               Action: geo-places:SearchText
               Resource: !Sub 'arn:${AWS::Partition}:geo-places:ap-south-1::provider/default'
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !Sub 'arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:inference-profile/${BedrockModelId}'
-                - !Sub 'arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0'
       Events:
         Health:
           Type: HttpApi
@@ -163,6 +196,72 @@ Resources:
             Path: "/health"
             Method: GET
             Auth: { Authorizer: NONE }
+        GetVibe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/vibe
+            Method: GET
+        PutVibe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /profile/vibe
+            Method: PUT
+        AccountPresence:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/presence
+            Method: POST
+        UserPresence:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /users/{id}/presence
+            Method: GET
+        ChatStarters:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /matches/{id}/starters
+            Method: GET
+        PendingMeetupReviews:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /reviews/pending
+            Method: GET
+        GetMeetupReview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/review
+            Method: GET
+        SaveMeetupReview:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/review
+            Method: POST
+        RepeatMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/repeat
+            Method: POST
+        GetAccountFaceCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/face-check
+            Method: GET
+        VerifyAccountFaceCheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/face-check
+            Method: POST
         GetProfile:
           Type: HttpApi
           Properties:
@@ -181,6 +280,36 @@ Resources:
             ApiId: !Ref Api
             Path: "/profile/budget"
             Method: PATCH
+        GetProfileDetails:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile/details"
+            Method: GET
+        UpdateProfileDetails:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/profile/details"
+            Method: PATCH
+        GetKeepsakes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/keepsakes
+            Method: GET
+        UploadKeepsake:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/keepsakes
+            Method: POST
+        RemoveKeepsake:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /locks/{id}/keepsakes
+            Method: DELETE
         GetSelfie:
           Type: HttpApi
           Properties:
@@ -211,6 +340,24 @@ Resources:
             ApiId: !Ref Api
             Path: "/swipes"
             Method: POST
+        WishlistRequests:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /wishlist/requests
+            Method: GET
+        ReplyWishlistRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /wishlist/requests/{id}
+            Method: POST
+        MeetupHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /meetups/history
+            Method: GET
         Matches:
           Type: HttpApi
           Properties:
@@ -247,6 +394,12 @@ Resources:
             ApiId: !Ref Api
             Path: "/matches/{id}/meetup/confirm"
             Method: POST
+        RejectMeetup:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/meetup/reject"
+            Method: POST
         SearchPlaces:
           Type: HttpApi
           Properties:
@@ -276,6 +429,12 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: "/locks/{id}/verify-qr"
+            Method: POST
+        Unmatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: "/matches/{id}/unmatch"
             Method: POST
         Blocks:
           Type: HttpApi

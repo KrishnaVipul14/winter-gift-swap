@@ -4,6 +4,17 @@ Giftfold is a photo-free, platonic campus winter gift exchange. Students post a 
 
 The three team specs in `awh.zip` use the original working name FrostSwap.
 
+## How Giftfold works
+
+- Create a campus account with a camera face check and campus email confirmation, then provide your name, age, state/UT, city, and college during onboarding. Existing accounts complete missing personal or campus details after sign-in before entering the app. These location details are private and self-reported; verified campus identity still comes from the email domain. Then add three or four wishlist gifts and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets and face-checked accounts.
+- A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
+- The signed-in navigation is **Discover**, **Match**, **Wishlist**, **Guide**, **Profile**. Discover and Guide use stable fictional Indian names for AI-curated demo wishlists; those cards remain clearly marked as fictional. Swiping right/accepting gives the card a green directional tint, while left/rejecting gives it a red tint.
+- After a verified exchange or a both-present completion without QR, a private five-question review (punctuality, communication, respect, energy, and an overall 1–5 rating) appears when the app opens. **Later** postpones it until a later app visit. Community cards show average rating and review count. Participants can also plan another meetup with the same match.
+- Chat offers AI generated conversation starters based on each participant's wishlist and public interests. A starter fills the composer for editing; it is never sent automatically.
+- Use the **Wishlist** tab to review incoming requests and browse past meetups and their keepsake photos. Edit gifts and budget from **Profile**. Vibe tags are generated from wishlists. Vibe-based matching is planned.
+- Incoming requests and accepted sent requests can appear in small in-app popups. Wishlist request rows start collapsed and expand to show gifts and tags; they can be expanded or collapsed individually.
+- Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.
+
 ## Codebase
 
 - [Frontend](frontend/README.md) contains the active React/Vite app for Amplify Hosting.
@@ -15,7 +26,7 @@ React on Amplify Hosting → Cognito → API Gateway HTTP API
                                          ↓
                                   Node.js 24 Lambda
                                   ↙              ↘
-                          DynamoDB/GSI1       Bedrock Nova Lite
+                          DynamoDB/GSI1       OpenRouter
                                          ↓
                               Step Functions trust workflow
 ```
@@ -38,16 +49,22 @@ See the backend and frontend guides for the SAM outputs, deployment variables, a
 
 New users can rehearse both gestures and learn how a mutual like, private DM, and confirmed meetup work. An optional private selfie uses a locked-down S3 bucket and is excluded from discovery and vibe generation.
 
-## AWS readiness
+## AWS deployment checks
+
+Backend changes pushed to `main` under `backend/` deploy through GitHub Actions. The workflow runs backend and face-check checks, validates/builds the SAM template, deploys the `frostswap` stack in `ap-south-1`, backfills legacy meetup and request activity pointers, then smoke-checks health, face-check and activity routes, authentication, and browser CORS. Backfill is additive and idempotent; it preserves decisions and does not alter photos. It can also be started manually with **Deploy backend**. Set repository variables `AWS_DEPLOY_ROLE_ARN` and `FRONTEND_ORIGIN` only when overriding the workflow defaults. A frontend-only release does not create backend API routes.
 
 | Check | Result |
 | --- | --- |
 | Lambda Node.js 24 in Mumbai | AWS documents support in all Regions. |
 | Nova Lite in Mumbai | AWS documents APAC cross-Region inference support. The default is `apac.amazon.nova-lite-v1:0`. The Region and model ID are configurable. |
-| Target AWS account, available credits, Bedrock runtime call, Cognito email, DynamoDB live transactions, Amplify HTTPS | Pending team AWS setup and deployed verification. |
+| Target AWS account, available credits, OpenRouter request, Cognito email, DynamoDB live transactions, Amplify HTTPS | Verify against the deployment account and stage. |
 | Step Functions, phone geolocation and QR | Implemented. AWS execution and real-phone HTTPS checks are pending. |
 | Preset public venues | BIT Patna catalog populated from public map listings. |
 
-[AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/) · [Nova Lite model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
+[AWS Lambda runtime announcement](https://aws.amazon.com/about-aws/whats-new/2025/11/aws-lambda-nodejs-24/)
 
 Inspired by *Secret Santa, Sorted* in the [Winter Hacks brief](https://www.wemakedevs.org/aws/winter). OpenAI Codex assisted with the implementation and local verification.
+
+## Development workflow
+
+After each completed task, a `gpt-6-luna` subagent reviews and updates README documentation for the full set of user-visible, configuration, and workflow changes, choosing the repository-root, frontend, or backend README as relevant. Documentation for unaffected areas does not need edits. The subagent then commits all task changes together. Keep updates concise and avoid gratuitous history. The user handles pushes.

@@ -1,6 +1,12 @@
 # Giftfold web app
 
-A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and Block/Report.
+A React 18 and Vite app with Cognito sign-in, private age confirmation, wishlist tagging and budget selection, blind swipes, incoming exchange requests, archived meetups and keepsakes, matches, polling chat, structured meetup proposals, location check-in, rotating QR handoff, and unmatch with optional block and report.
+
+Signed-in navigation order is **Discover**, **Match**, **Wishlist**, **Guide**, **Profile**; **Match** uses the existing `/matches` route. Discover presents one full swipe card with two stacked previews and a separated wishlist count; decorative underlay titles are omitted to keep stacked cards legible. Right-swipe/accept paints a green tint over the card and left-swipe/reject paints red, with strength tracking the drag and reset after failed or canceled actions. Guide practice uses stacked cards. Both demo contexts use stable fictional Indian names for AI-curated wishlist profiles, which remain explicitly identified as fictional demo content. After a verified exchange or an evaluated completion where both partners were present without QR, a private five-question review covering punctuality, communication, respect, energy, and an overall 1–5 rating appears when an eligible user opens the app. The app checks for pending reviews at startup and on return to the foreground; **Later** postpones the prompt until a later app visit. Community cards show aggregate rating and count, never individual answers. Repeat meetup planning is available after eligible completion.
+
+When the eligible real discovery pool has fewer than six candidates, Discover can include authored sample wishlist profiles to fill the deck. They carry an AI-style badge for demo clarity, are not AI-generated people, and are never represented as verified humans or real matches. Right-swiping saves a demo wishlist only. **Reload passed wishlists** removes locally rejected cards and reruns the existing vibe ranking; newly opened preview sessions start with no local rejections. Cards and DM headers show an approximate online indicator when a user's app has reported activity within the last 90 seconds; presence is unavailable when that status cannot be checked.
+
+Chat offers conversation starters generated from both participants' wishlists and public interests. Suggestions are cached per participant and match, and refresh when either profile's inputs change. If generation fails, contextual local suggestions are shown. Selecting a suggestion fills the composer so it can be edited; the app never sends it automatically.
 
 ## Connect the app
 
@@ -11,19 +17,38 @@ Copy the keys from `.env.example` into a local `.env.local` or the Amplify Hosti
 | `VITE_API_URL` | `ApiUrl` |
 | `VITE_USER_POOL_ID` | `UserPoolId` |
 | `VITE_USER_POOL_CLIENT_ID` | `UserPoolClientId` |
+| `VITE_LOCATION_MAP_KEY` | Optional Amazon Location map key. Without it, the venue map uses an OpenStreetMap embed. |
 
 Run `npm ci` and `npm run dev` in this directory. Without the three AWS values, the app opens the guided sample deck. The sample deck uses fictional wishlists and runs in the browser. The root Amplify build file builds this app. Configure an SPA rewrite for deep links when hosting it.
 
+## Frontend production build
+
+Amplify installs the frontend from `frontend/package-lock.json`. Keep the direct `react-router` and `react-router-dom` dependencies pinned to the same version: the app imports both packages, including router exports used by `react-router-dom`. Vite deduplicates those packages and Zod so shared backend validators and frontend imports resolve to the frontend installation. The frontend TypeScript config likewise points Zod resolution at `frontend/node_modules`.
+
+To reproduce the frontend-only production build from a clean checkout, run `npm ci`, `npm run check`, and `npm run build` in this directory. The production bundle may report a large-chunk advisory; that advisory does not fail the build.
+
 For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE_ALLOW_DEMO_BYPASS=true` in tandem with the backend parameters. The lock screen shows the outcome countdown and the final reputation once resolved. Camera scanning and geolocation require a secure browser context.
+
+## Required account face check
+
+After sign-in, the app checks account verification and profile completion before loading protected app routes, presence, or reviews. Accounts without a saved face check, including accounts created before this requirement, must complete the camera prompt. New accounts enter name, age, optional interests, and required state/UT, city, and college during onboarding after email/face verification. Existing accounts with missing required details see a required completion dialog after face verification; they can save details or sign out. State and city suggestions are searchable; users can add an unlisted city manually. Known campus email domains can suggest a college, which remains editable. These fields are self-reported profile data, not verified campus identity or matching filters. Local preview stores profile edits in browser storage. If verification service loading fails, use **Retry account verification**. Deploy the backend update before releasing this frontend so authenticated profile routes support the new flow.
+
+## Personal Details availability
+
+If Profile cannot load Personal Details, verify that API Gateway exposes both `GET /profile/details` and `PATCH /profile/details` on the configured stage. Backend changes pushed to `main` deploy automatically through **Deploy backend**; manual dispatch remains available. The workflow smoke-checks face-check routes and CORS after deployment. A frontend deployment alone does not add API routes, and a missing deployed route can surface as a browser CORS error.
 
 ## Walkthrough
 
-1. Sign up with a campus email and confirm it. Practice Pass and Like and follow the tutorials for chat, meetups, and QR verification. Use two approved accounts on the same domain to test the pair flow.
-2. Add three or four wishlist gifts, confirm you are 18+, and review the inferred budget tier. Upload a private selfie if you want, or continue to the deck.
-3. Swipe right from both accounts, then open the match chat to see the winter icebreaker.
-4. Choose BIT Canteen, Nescafé or the café on Airport Road and propose a future time. Review the venue and date in IST from the other account, then confirm the lock. A newer proposal supersedes the previous one.
-5. When check-in opens, tap **I’m Here**. Display a QR from one phone and scan it from the other. The copy-and-paste code works as a fallback.
-6. After evaluation, view the outcome and your current reputation. **Block** and **Report** are available from Matches and Chat.
+The **Wishlist** navigation tab opens **Requests** and **Past meetups**. Requests lists incoming pending/accepted exchanges and outgoing swipe statuses; accept or reject incoming requests there. Request rows are compact, independently expandable boxes; their gifts and tags appear when opened, while actions stay available outside the collapsed area. Preview mode only reflects simulated matches and does not invent incoming requests. Past meetups retains each archived lock, outcome, and its private keepsake gallery across **Meet again**. Galleries load on expansion; uploads remain available only for eligible verified exchanges, and each owner can replace or delete their own photo. Use **Edit my wishlist** to return to the existing wishlist editor.
+
+For signed-in connected accounts, dismissible in-app popups surface unseen incoming requests and accepted outgoing requests. The app checks the authenticated request endpoint on initial load, every 15 seconds while visible, and when the window regains focus or visibility. Seen requesters and accepted match IDs are cached per account in browser storage (with an in-memory fallback if storage is blocked), so normal polls and reopenings do not repeat notices. This is an in-app notification only: it does not request operating-system notification permission or run in the background. Existing unseen activity may appear on first load. Demo activity is excluded. Acceptances initiated by the current user do not generate an acceptance popup.
+
+1. Enter your campus email, agree to the camera face check, and capture one visible face. Create the account within five minutes, then confirm your campus email. Complete name, age, and campus state/UT, city, and college in onboarding; interests are optional. Use two approved accounts on the same domain to test the exchange.
+2. Add three or four wishlist gifts and choose a budget. Existing accounts must complete any missing name, age, or campus location after face verification. Edit saved personal and campus details from **Profile**. Open **Edit my wishlist** from the **Wishlist** tab to update gifts and budget.
+3. Request an exchange from both accounts, then open the private DM from **Matches**.
+4. Open **Meetup** from Matches or the DM. Propose a venue and a future time in IST. Either partner can suggest a change or reply later. The plan locks after both confirm the same revision.
+5. Open check-in and tap **I’m Here** when the check-in window opens. Use the partner’s QR or the copy-and-paste code. After a verified exchange, each participant can share one meetup keepsake photo, visible to both participants. You can replace or delete your own photo.
+6. To end the exchange, open the match or chat options and select **Unmatch**. Select either or both optional checkboxes before confirming.
 
 The venue picker uses the same JSON catalog as the backend. See the [backend guide](../backend/README.md) for deployment and judge seeding.
 
@@ -32,3 +57,7 @@ The venue picker uses the same JSON catalog as the backend. See the [backend gui
 The wishlist is the focus of discovery. Horizontal drags update card transform and direction feedback on animation frames. Short drags settle back. A committed swipe animates the card away and advances after the server confirms the action. Buttons and arrow keys are alternatives to dragging. Reduced-motion preferences skip the card movement.
 
 References for interaction ideas: [Hinge prompts](https://help.hinge.co/hc/en-us/articles/36311352171539-How-do-I-edit-my-Prompts) and [Kim Berry’s card swipe study](https://dribbble.com/shots/6076102-Card-Swipe).
+
+The landing page includes a signup card with direct account creation and sign-in links. Guide has five selectable steps, Back and Next controls, and a repeatable practice wishlist. Camera verification runs only in the AWS-connected app and requires HTTPS or localhost.
+
+After a meetup is completed, **Meet again** is available from the completed meetup, the Matches card, and the chat tools. It starts another meetup plan with the same person. Guide practice also advances to the next step automatically after the correct swipe; a wrong swipe resets the practice card and explains the expected direction.

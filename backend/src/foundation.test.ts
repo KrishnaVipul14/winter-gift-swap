@@ -4,8 +4,8 @@ import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambd
 import { handler } from './api';
 import { tagWishlist } from './ai';
 import { campusIdentity } from './signup';
-import { publicProfile } from './store';
-import type { Wishlist } from './contracts';
+import { profileDetails, publicProfile } from './store';
+import { budgetGroup, compatibleBudgets, type Wishlist } from './contracts';
 
 const wishlist: Wishlist = [
   { name: 'Mystery novel', category: 'BOOKS' },
@@ -22,7 +22,7 @@ test('campus gate accepts allowed suffixes and exact demo entries', () => {
   assert.equal(campusIdentity('another@example.com'), undefined);
 });
 
-test('tagging validates Nova output and falls back on malformed or failed responses', async () => {
+test('tagging validates structured output and falls back on malformed or failed responses', async () => {
   const result = await tagWishlist(wishlist, async () => JSON.stringify({
     vibe_tags: ['Books', 'Cozy', 'Drawing'],
     budget_tier: 'UNDER_300',
@@ -64,4 +64,25 @@ test('health is public while profile requires verified claims and rejects visito
   }
   assert.equal((await invoke('GET /profile', { ...cognitoClaims, email_verified: false }) as { statusCode: number }).statusCode, 401);
   assert.equal((await invoke('GET /profile', { ...claims, sub: 'invalid-subject' }) as { statusCode: number }).statusCode, 401);
+});
+
+test('new high budgets share the legacy index with matching limited to compatible ranges', () => {
+  assert.equal(budgetGroup('1000_1500'), '700_PLUS');
+  assert.equal(compatibleBudgets('700_PLUS', '1500_PLUS'), true);
+  assert.equal(compatibleBudgets('700_1000', '700_PLUS'), true);
+  assert.equal(compatibleBudgets('700_1000', '1000_1500'), false);
+  assert.equal(compatibleBudgets('300_700', '700_PLUS'), false);
+});
+
+test('private profile details stay out of the shared profile representation', () => {
+  const profile = {
+    userId: 'actor', wishlist, vibeTags: [], budgetTier: '300_700' as const, surpriseIdeas: [],
+    repScore: 100, verifiedSwaps: 0, aiFallback: false, displayName: 'Demo Student',
+    interests: 'Board games', age: 21, email: 'student@example.edu', campus: 'example.edu',
+    createdAt: '', updatedAt: '', priorityBoost: false,
+  };
+  assert.deepEqual(profileDetails(profile), { displayName: 'Demo Student', interests: 'Board games', age: 21 });
+  assert.equal('displayName' in publicProfile(profile), false);
+  assert.equal('interests' in publicProfile(profile), false);
+  assert.equal('age' in publicProfile(profile), false);
 });

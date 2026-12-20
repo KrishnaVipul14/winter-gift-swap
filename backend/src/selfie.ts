@@ -3,8 +3,8 @@ import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export const maxSelfieBytes = 1024 * 1024;
-const expirySeconds = 120;
-const s3 = new S3Client({});
+export const expirySeconds = 120;
+export const s3 = new S3Client({});
 
 function object(actor: string) {
   const Bucket = process.env.SELFIE_BUCKET;

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { CalendarClock, Camera, Check, MapPin } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowLeft, CalendarClock, Check, MapPin } from 'lucide-react';
 import type { LockView, QrPayload } from '../../backend/src/contracts';
 import { api } from './api';
+import { MeetupKeepsakes } from './keepsakes';
+import { RepeatMeetup } from './repeat-meetup';
 import { MeetupMap } from './meetup-map';
 import { displayMeetupTime } from './meetup-time';
 
@@ -67,6 +69,9 @@ function Scanner({ onScan, onError }: { onScan: (text: string) => void; onError:
 
 export function LockedMeetup({ actor }: { actor: string }) {
   const { lockId } = useParams();
+  const { state } = useLocation();
+  const meetupPath = typeof state?.meetupPath === 'string' && /^\/chat\/[^/]+\/meetup$/.test(state.meetupPath) ? state.meetupPath : undefined;
+  const fromHistory = state?.fromHistory === true;
   const [lock, setLock] = useState<LockView>();
   const [qr, setQr] = useState<RotatingQr>();
   const [showQr, setShowQr] = useState(false);
@@ -179,7 +184,10 @@ export function LockedMeetup({ actor }: { actor: string }) {
   const open = lock && now < Date.parse(lock.evaluateAt) && (lock.demoMode || now >= Date.parse(lock.meetupTime) - 15 * 60_000);
   const remaining = lock ? Math.max(0, Math.ceil((Date.parse(lock.evaluateAt) - now) / 1000)) : 0;
   return <section className="content-card frost-form form-stack">
-    <Link to="/matches">All matches</Link>
+    <Link className="button secondary page-back" to={fromHistory ? '/wishlist/meetups' : meetupPath ?? '/matches'}>
+      <ArrowLeft size={17} aria-hidden="true" /> {fromHistory ? 'Back to past meetups' : meetupPath ? 'Back to meetup' : 'Back to matches'}
+    </Link>
+    {!fromHistory && <Link className="text-button" to="/wishlist/meetups">Past meetups and private photos</Link>}
     <h1>Meetup check-in</h1>
     {lock ? <>
       <div className="venue-summary"><MapPin size={20} aria-hidden="true" />
@@ -219,9 +227,8 @@ export function LockedMeetup({ actor }: { actor: string }) {
         </>}
         {lock.qrVerified && <p className="notice">Exchange verified.</p>}
       </>}
-      {(lock.qrVerified || lock.outcome === 'VERIFIED_SWAP') && <Link className="button secondary" to="/selfie" state={{ from: '/lock/' + lock.lockId }}>
-        <Camera size={18} aria-hidden="true" /> Add a private exchange selfie
-      </Link>}
+      {(lock.outcome === 'VERIFIED_SWAP' || lock.outcome === 'BOTH_PRESENT_NO_QR') && <RepeatMeetup lockId={lock.lockId} />}
+      {(lock.qrVerified || lock.outcome === 'VERIFIED_SWAP') && <MeetupKeepsakes key={lock.lockId + actor} lockId={lock.lockId} actor={actor} />}
     </> : !error && <p role="status">Loading meetup…</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
     {error && <p className="error" role="alert">{error}</p>}
