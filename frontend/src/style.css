@@ -736,6 +736,11 @@ input:focus, select:focus, textarea:focus {
   overflow: auto;
 }
 .details-dialog::backdrop { background: rgb(26 10 0 / .58); }
+.campus-location { border: var(--border-thin); border-radius: 12px; padding: 1rem; min-width: 0; }
+.campus-location legend { font-weight: 700; padding: 0 .3rem; }
+.campus-location input { min-width: 0; width: 100%; }
+.campus-location .text-button { justify-self: start; text-align: left; }
+.campus-suggestion { display: grid; gap: .5rem; }
 .personal-details-summary { display: grid; gap: .65rem; margin: 0; }
 .personal-details-summary dt { color: var(--muted); font-size: .85rem; }
 .personal-details-summary dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -780,13 +785,12 @@ input:focus, select:focus, textarea:focus {
 .deck-underlay { position: absolute; inset: 24px 14px 58px; border: var(--border-black); border-radius: 22px; padding: .8rem 1rem; color: var(--muted); pointer-events: none; }
 .deck-underlay-1 { background: var(--purple-light); transform: translateY(-9px) rotate(-2deg); z-index: -1; }
 .deck-underlay-2 { background: var(--orange-light); transform: translateY(-17px) rotate(2deg); z-index: -2; }
-.deck-underlay span { font-size: .8rem; }
 .deck-front { position: relative; }
 .swipe-surface { border: var(--border-black); border-radius: 22px; background: var(--paper); box-shadow: var(--shadow-lg); }
 .swipe-surface .swipe-card { border-radius: 20px 20px 0 0; }
 .swipe-surface .swipe-actions { border-radius: 0 0 20px 20px; }
-.deck-remaining { margin-bottom: 1.8rem; font-size: .85rem; color: var(--muted); }
-.deck-remaining ~ .deck-underlay { top: 65px; }
+.deck-remaining { position: relative; margin: 0 0 2rem; font-size: .85rem; line-height: 1.5; color: var(--muted); }
+.deck-remaining ~ .deck-underlay { top: calc(20px + 1.275rem + 2rem); }
 .guide-practice.wishlist-deck { overflow: visible; background: transparent; border: none; box-shadow: none; }
 .deck-front .swipe-card { min-height: 350px; }
 .deck-front .swipe-actions { flex-wrap: wrap; }

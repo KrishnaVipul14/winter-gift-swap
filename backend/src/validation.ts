@@ -1,5 +1,6 @@
 import { demoProfileIds } from './demo-profiles';
 import { z } from 'zod';
+import { indianStates } from './locations';
 import { categories, reportReasons, tiers } from './contracts';
 
 export const budgetSchema = z.object({ budgetTier: z.enum(tiers) }).strict();
@@ -14,10 +15,17 @@ export const profileInput = z.object({
   wishlist: z.array(wishlistItem).min(3).max(4),
 }).strict();
 
+export const campusLocationInput = z.object({
+  state: z.enum(indianStates),
+  city: z.string().trim().min(1).max(100),
+  college: z.string().trim().min(1).max(160),
+}).strict();
+
 export const profileDetailsInput = z.object({
   displayName: z.string().trim().min(1).max(60),
   age: z.number().int().min(18).max(100),
   interests: z.string().trim().max(200),
+  location: campusLocationInput.optional(),
 }).strict();
 
 export const taggingSchema = z.object({

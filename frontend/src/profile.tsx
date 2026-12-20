@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import type { Profile, ProfileDetails } from '../../backend/src/contracts';
+import type { CampusLocation, Profile, ProfileDetails } from '../../backend/src/contracts';
+import { profileDetailsInput } from '../../backend/src/validation';
+import { suggestedCollege } from '../../backend/src/locations';
+import { CampusLocationFields } from './campus-location';
 import { api, ApiError, configured } from './api';
 import { getLocalSession, updateLocalDetails } from './local-store';
 
@@ -32,7 +35,9 @@ function PersonalDetails() {
       try {
         const saved = configured ? await api<ProfileDetails>('/profile/details', 'GET', undefined, request.signal) : getLocalSession()?.profileDetails;
         if (request.signal.aborted) return;
-        setDetails(saved ?? null);
+        const localSuggestion = !configured ? suggestedCollege(getLocalSession()?.email.split('@')[1] ?? '') : undefined;
+        setDetails(saved ? { ...saved, ...(!configured && { suggestedCollege: localSuggestion }) }
+          : localSuggestion ? { displayName: '', age: 18, interests: '', suggestedCollege: localSuggestion } : null);
         setEditing(!saved?.displayName.trim());
       } catch (cause) {
         if (request.signal.aborted) return;
@@ -57,6 +62,10 @@ function PersonalDetails() {
       <div><dt>Name</dt><dd>{details.displayName}</dd></div>
       <div><dt>Age</dt><dd>{details.age}</dd></div>
       {details.interests && <div><dt>Interests</dt><dd>{details.interests}</dd></div>}
+      {details.location && <>
+        <div><dt>College and campus</dt><dd>{details.location.college}</dd></div>
+        <div><dt>Location</dt><dd>{details.location.city}, {details.location.state}</dd></div>
+      </>}
     </dl>}
     {details !== undefined ? <button className="button secondary" onClick={() => { setNotice(''); setEditing(true); }}>
       {hasDetails ? 'Edit personal details' : 'Add personal details'}
@@ -64,6 +73,7 @@ function PersonalDetails() {
       ? <><p className="error" role="alert">{error}</p>
         <button type="button" className="button secondary" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry profile details</button></>
       : <p role="status">Loading profile details…</p>}
+    {details !== undefined && !details?.location && <button type="button" className="text-button" onClick={() => setEditing(true)}>Set campus location</button>}
     {notice && <p role="status">{notice}</p>}
     {editing && <DetailsDialog details={details ?? null} onDismiss={() => setEditing(false)} onSaved={saved => {
       setDetails(saved);
@@ -81,8 +91,9 @@ function DetailsDialog({ details, onDismiss, onSaved }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const title = useId();
   const [displayName, setDisplayName] = useState(details?.displayName ?? '');
-  const [age, setAge] = useState(details ? String(details.age) : '');
+  const [age, setAge] = useState(details?.displayName ? String(details.age) : '');
   const [interests, setInterests] = useState(details?.interests ?? '');
+  const [location, setLocation] = useState<CampusLocation>(details?.location ?? { state: '', city: '', college: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -98,7 +109,14 @@ function DetailsDialog({ details, onDismiss, onSaved }: {
     setBusy(true);
     setError('');
     try {
-      const input = { displayName: displayName.trim(), age: Number(age), interests: interests.trim() };
+      const hasLocation = Boolean(location.state.trim() || location.city.trim() || location.college.trim());
+      const result = profileDetailsInput.safeParse({ displayName: displayName.trim(), age: Number(age), interests: interests.trim(),
+        ...(hasLocation && { location: { state: location.state, city: location.city.trim(), college: location.college.trim() } }) });
+      if (!result.success) {
+        setError('Check your name and age. For a campus location, choose a listed state and enter both your city and college.');
+        return;
+      }
+      const input = result.data;
       onSaved(configured ? await api<ProfileDetails>('/profile/details', 'PATCH', input) : updateLocalDetails(input));
     } catch (cause) {
       setError(cause instanceof TypeError ? 'Could not connect to the profile service. Your edits are still here.'
@@ -115,6 +133,7 @@ function DetailsDialog({ details, onDismiss, onSaved }: {
       <label>Name<input required autoComplete="name" maxLength={60} disabled={busy} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
       <label>Age<input required type="number" min={18} max={100} disabled={busy} value={age} onChange={event => setAge(event.target.value)} /></label>
       <label>Interests <textarea maxLength={200} disabled={busy} value={interests} onChange={event => setInterests(event.target.value)} placeholder="Books, board games, campus cafés…" /></label>
+      <CampusLocationFields value={location} suggestion={details?.suggestedCollege} disabled={busy} onChange={setLocation} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button className="button primary" disabled={busy || !displayName.trim()}>{busy ? 'Saving…' : 'Save details'}</button>

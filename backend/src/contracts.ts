@@ -7,7 +7,8 @@ export function budgetGroup(tier: BudgetTier): BudgetTier {
 export function compatibleBudgets(a: BudgetTier, b: BudgetTier) {
   return a === b || ((a === '700_PLUS' || b === '700_PLUS') && budgetGroup(a) === budgetGroup(b));
 }
-export type ProfileDetails = { displayName: string; age: number; interests: string };
+export type CampusLocation = { state: string; city: string; college: string };
+export type ProfileDetails = { displayName: string; age: number; interests: string; location?: CampusLocation; suggestedCollege?: string };
 export type Wishlist = { name: string; category: typeof categories[number] }[];
 export type VibeInput = { version: 1; answers: number[]; hobbies: string[] };
 export type VibeFeatures = { hobbyCategories: string[]; wishlistCategories: string[]; generatedAt: string; source: string };

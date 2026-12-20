@@ -52,8 +52,8 @@ export function GiftfoldGuide({ onComplete, finishLabel }: { onComplete: () => v
       </div>
     </div>
     {step < 2 ? <div className="guide-practice wishlist-deck">
-      <div className="deck-underlay deck-underlay-2" aria-hidden="true"><span>A little something thoughtful</span></div>
-      <div className="deck-underlay deck-underlay-1" aria-hidden="true"><span>Another campus wishlist</span></div>
+      <div className="deck-underlay deck-underlay-2" aria-hidden="true" />
+      <div className="deck-underlay deck-underlay-1" aria-hidden="true" />
       <div className="deck-front">
       <SwipeCard practice key={step + '-' + practiceRound} card={practice} budget="Practice card" focusOnMount={step === 1} onChoose={async direction => {
         if (currentStep.current !== step) return;

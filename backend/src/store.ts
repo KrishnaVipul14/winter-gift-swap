@@ -1,4 +1,5 @@
 import { demoProfiles } from './demo-profiles';
+import { suggestedCollege } from './locations';
 import { faceVerified } from './face-verification';
 import type { VibeInput, VibeFeatures } from './contracts';
 import { complete, compare, explanations } from './vibe';
@@ -20,7 +21,7 @@ const profileKey = (id: string) => ({ PK: user(id), SK: 'PROFILE' });
 const tierKey = (campus: string, tier: BudgetTier) => `CAMPUS#${campus}#TIER#${budgetGroup(tier)}`;
 const repKey = (rep: number, id: string) => `REP#${String(rep).padStart(4, '0')}#${id}`;
 
-export type StoredProfile = Profile & { vibe?: VibeInput; features?: VibeFeatures; tagsEdited?: boolean; email: string; campus: string; age: number; createdAt: string; updatedAt: string; priorityBoost: boolean; displayName?: string; interests?: string };
+export type StoredProfile = Profile & { location?: ProfileDetails['location']; vibe?: VibeInput; features?: VibeFeatures; tagsEdited?: boolean; email: string; campus: string; age: number; createdAt: string; updatedAt: string; priorityBoost: boolean; displayName?: string; interests?: string };
 export function publicProfile(profile: StoredProfile): Profile {
   const { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback } = profile;
   return { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback, vibeComplete: Boolean(complete(profile)) };
@@ -63,15 +64,20 @@ export async function saveProfile(profile: StoredProfile, previous?: StoredProfi
 }
 
 export function profileDetails(profile: StoredProfile): ProfileDetails {
-  return { displayName: profile.displayName ?? '', age: profile.age, interests: profile.interests ?? '' };
+  const suggestion = suggestedCollege(profile.campus);
+  return { displayName: profile.displayName ?? '', age: profile.age, interests: profile.interests ?? '',
+    ...(profile.location && { location: profile.location }), ...(suggestion && { suggestedCollege: suggestion }) };
 }
 
 export async function setProfileDetails(profile: StoredProfile, details: ProfileDetails) {
   await db.send(new UpdateCommand({
     TableName: table(), Key: profileKey(profile.userId),
-    UpdateExpression: 'SET displayName = :name, age = :age, interests = :interests, updatedAt = :updated',
+    UpdateExpression: 'SET displayName = :name, age = :age, interests = :interests, updatedAt = :updated' +
+      (details.location ? ', #location = :location' : ''),
+    ...(details.location && { ExpressionAttributeNames: { '#location': 'location' } }),
     ConditionExpression: 'attribute_exists(PK) AND updatedAt = :previous',
     ExpressionAttributeValues: { ':name': details.displayName, ':age': details.age, ':interests': details.interests,
+      ...(details.location && { ':location': details.location }),
       ':updated': new Date().toISOString(), ':previous': profile.updatedAt },
   }));
 }

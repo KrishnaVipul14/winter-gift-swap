@@ -310,7 +310,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
       <header className="feed-header">
         <div>
           <h1>Discover</h1>
-          <p>{configured ? 'Wishlists from BIT Patna' : 'Campus wishlists · Swipe right to match & unlock DM'}</p>
+          <p>Campus wishlists · Swipe right to match & unlock DM</p>
         </div>
         <span className="budget-chip">{budget}</span>
       </header>
@@ -318,9 +318,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
         {cards && cards.length > 0 && <div className="wishlist-deck">
           <p className="deck-remaining">{cards.length} {cards.length === 1 ? 'wishlist' : 'wishlists'} in your deck</p>
           {cards.slice(1, 3).reverse().map((card, index, behind) => <div key={card.userId}
-            className={'deck-underlay deck-underlay-' + (behind.length - index)} aria-hidden="true">
-            <span>{card.wishlist[0]?.name ?? 'Campus wishlist'}</span>
-          </div>)}
+            className={'deck-underlay deck-underlay-' + (behind.length - index)} aria-hidden="true" />)}
           <div className="deck-front" key={cards[0].userId} data-wishlist={cards[0].userId}>
             <SwipeCard card={cards[0]} budget={budget} onChoose={(direction, keyboard) => choose(cards[0], direction, keyboard)} />
           </div>
