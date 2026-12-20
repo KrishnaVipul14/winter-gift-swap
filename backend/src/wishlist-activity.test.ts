@@ -24,6 +24,7 @@ test('request creation and acceptance are atomic with swipes, and rejection only
   assert.deepEqual(writes[1].Update.Key, { PK: 'USER#' + sender, SK: 'REQUEST#' + actor });
   assert.match(writes[1].Update.UpdateExpression, /if_not_exists/);
   assert.equal(await saveSwipe(actor, sender, 'RIGHT', true, true), true);
+  assert.equal(writes[0].Put.Item.reply, true);
   assert.deepEqual(writes[2].Update.Key, { PK: 'USER#' + actor, SK: 'REQUEST#' + sender });
   assert.match(writes[2].Update.ConditionExpression, /:pending OR #status = :accepted/);
   await declineRequest(actor, sender);
@@ -50,6 +51,7 @@ test('request lists exclude matches, blocks and demos and show the recipient dec
   const requests = await wishlistRequests(profile(actor));
   assert.deepEqual(requests.incoming.map(row => row.userId), [sender]);
   assert.deepEqual(requests.outgoing.map(row => [row.userId, row.status]), [[outgoing, 'DECLINED']]);
+  assert.equal(requests.outgoing[0].initiatedByYou, true);
   assert.equal('email' in requests.incoming[0].peer, false);
 });
 

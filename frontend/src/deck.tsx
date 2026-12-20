@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { BadgeCheck, BookOpen, Cookie, Gamepad2, Gift, HeartHandshake, Lamp, Laptop, Pencil, Shirt, Sparkles, X } from 'lucide-react';
 import { UserBadge } from './presence';
+import { demoName } from './demo-names';
 import type { Card, Wishlist } from '../../backend/src/contracts';
 
 export type Direction = 'LEFT' | 'RIGHT';
@@ -39,7 +40,12 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
 
   function paint(x: number, y: number, tilt: number) {
     painted.current = { x, y, tilt };
-    if (element.current) element.current.style.transform = transform(x, y, tilt);
+    if (element.current) {
+      element.current.style.transform = transform(x, y, tilt);
+      const strength = Math.min(1, Math.abs(x) / 95);
+      element.current.style.setProperty('--swipe-accept', String(x > 0 ? strength * .24 : 0));
+      element.current.style.setProperty('--swipe-reject', String(x < 0 ? strength * .24 : 0));
+    }
     const strength = Math.min(1, Math.abs(x) / 95);
     if (like.current) like.current.style.opacity = String(x > 0 ? strength : 0);
     if (pass.current) pass.current.style.opacity = String(x < 0 ? strength : 0);
@@ -52,7 +58,8 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
     const from = painted.current;
     const end = transform(x, exit ? -12 : 0, tilt);
     if (motionPreference.matches) {
-      paint(0, 0, 0);
+      paint(exit ? x : 0, 0, 0);
+      node.style.transform = 'none';
       return Promise.resolve();
     }
     paint(x, exit ? -12 : 0, tilt);
@@ -110,6 +117,10 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
       if (drag.current !== gesture) return;
       const x = Math.max(-195, Math.min(195, gesture.x));
       if (!motionPreference.matches) paint(x, gesture.y * .12, x * .045);
+      else {
+        paint(x, 0, 0);
+        if (element.current) element.current.style.transform = 'none';
+      }
     });
   }
 
@@ -137,7 +148,7 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
         }}>
         <header className="wishlist-header">
           <span className="exchange-avatar"><Gift size={20} aria-hidden="true" /></span>
-          <div><h2>{card.isDemo ? 'AI sample wishlist' : 'Campus wishlist'}</h2><div className="card-meta">
+          <div><h2>{card.isDemo ? demoName(card.userId) + '’s wishlist' : 'Campus wishlist'}</h2><div className="card-meta">
             {card.isDemo ? <span>Practice exchange</span> : <><BadgeCheck size={14} /> Campus verified</>} <span>{budget}</span></div>
             <UserBadge userId={card.userId} isDemo={card.isDemo} /></div>
         </header>
@@ -151,7 +162,7 @@ export function SwipeCard({ card, budget, focusOnMount = false, practice = false
           <strong>{card.reviewSummary!.averageRating}/5</strong> from {card.reviewSummary!.count} meetup {card.reviewSummary!.count === 1 ? 'partner' : 'partners'}
           <p>Partners described the energy as {card.reviewSummary!.vibeTags.join(', ').toLowerCase()}.</p>
         </div>}
-        {card.isDemo ? <p className="muted demo-description">A sample profile for exploring gift ideas.</p>
+        {card.isDemo ? <p className="muted demo-description">A fictional demo profile for exploring gift ideas.</p>
           : <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>}
         <span ref={pass} className="gesture-stamp stamp-pass" aria-hidden="true">Pass</span>
         <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">{card.isDemo ? 'Saved' : 'Exchange'}</span>

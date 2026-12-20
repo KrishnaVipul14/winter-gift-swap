@@ -69,7 +69,7 @@ export type LockView = Spot & {
 };
 
 export type Keepsakes = { photos: { uploaderId: string; url: string }[]; expiresInSec: number };
-export type WishlistRequest = { userId: string; peer: Card; createdAt: string; status: 'PENDING' | 'ACCEPTED' | 'DECLINED'; matchId?: string };
+export type WishlistRequest = { userId: string; peer: Card; createdAt: string; status: 'PENDING' | 'ACCEPTED' | 'DECLINED'; matchId?: string; initiatedByYou?: boolean };
 export type WishlistRequests = { incoming: WishlistRequest[]; outgoing: WishlistRequest[] };
 export type PastMeetup = { matchId: string; lock: LockView; canMeetAgain: boolean };
 

@@ -122,7 +122,8 @@ export async function deck(profile: StoredProfile, limit: number) {
 export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT', trackRequest = false, acceptRequest = false) {
   try {
     const swipe = {
-      TableName: table(), Item: { PK: user(actor), SK: 'SWIPE#' + target, direction, createdAt: new Date().toISOString() },
+      TableName: table(), Item: { PK: user(actor), SK: 'SWIPE#' + target, direction, createdAt: new Date().toISOString(),
+        ...(acceptRequest && { reply: true }) },
       ConditionExpression: 'attribute_not_exists(PK) OR direction = :direction OR direction = :left',
       ExpressionAttributeValues: { ':direction': direction, ':left': 'LEFT' },
     };
@@ -164,7 +165,8 @@ export async function wishlistRequests(profile: StoredProfile): Promise<Wishlist
     if (!peer || peer.campus !== profile.campus || await blocked(actor, peerId) || (match && matchClosed(match))) return null;
     if (incoming && (match || !await reciprocal(actor, peerId))) return null;
     const status = match ? 'ACCEPTED' : request?.status === 'DECLINED' ? 'DECLINED' : 'PENDING';
-    return { userId: peerId, peer: card(peer), createdAt: String(row.createdAt ?? ''), status, ...(match && { matchId }) };
+    return { userId: peerId, peer: card(peer), createdAt: String(row.createdAt ?? ''), status,
+      ...(!incoming && { initiatedByYou: row.reply !== true }), ...(match && { matchId }) };
   }
   const clean = (rows: (WishlistRequest | null)[]) => rows.filter((row): row is WishlistRequest => row !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));

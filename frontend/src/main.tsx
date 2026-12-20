@@ -33,6 +33,7 @@ import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfileCompletionGate, ProfilePage } from './profile';
 import { WishlistActivity } from './wishlist-activity';
+import { RequestNotifications } from './request-notifications';
 import { budgetLabels, WishlistBudget } from './budget';
 import { LegalPage, legalPages } from './legal';
 import './style.css';
@@ -563,13 +564,13 @@ function App() {
                   <NavLink to="/deck">
                     <Compass size={19} /> Discover
                   </NavLink>
-                  <NavLink to="/wishlist"><Gift size={19} /> Wishlist</NavLink>
                   <NavLink to="/matches" className={/^\/(chat|lock)\//.test(pathname) ? 'active-section' : undefined}>
-                    <MessageCircle size={19} /> Matches
+                    <MessageCircle size={19} /> Match
                     {(configured ? matchCount : getLocalMatches().length) > 0 && (
                       <span className="nav-badge">{configured ? matchCount : getLocalMatches().length}</span>
                     )}
                   </NavLink>
+                  <NavLink to="/wishlist"><Gift size={19} /> Wishlist</NavLink>
                   <NavLink to="/guide">
                     <BookOpen size={19} /> Guide
                   </NavLink>
@@ -639,7 +640,7 @@ function App() {
                 <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
               </Routes>
-              {configured && profile && <><PresenceHeartbeat key={'presence-' + actor} /><PendingMeetupFeedback key={actor} /></>}
+              {configured && profile && <><PresenceHeartbeat key={'presence-' + actor} /><PendingMeetupFeedback key={actor} /><RequestNotifications key={'requests-' + actor} actor={actor} /></>}
             </ProfileCompletionGate>
           )
         )}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, Gift } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ChevronDown, Gift } from 'lucide-react';
 import type { PastMeetup, WishlistRequest, WishlistRequests } from '../../backend/src/contracts';
 import { api, configured } from './api';
 import { getLocalMatches } from './local-store';
@@ -8,6 +8,7 @@ import { MeetupKeepsakes } from './keepsakes';
 import { RepeatMeetup } from './repeat-meetup';
 import { UserBadge } from './presence';
 import { displayMeetupTime } from './meetup-time';
+import { demoName } from './demo-names';
 
 function useActivity<T>(path: string, preview: T) {
   const [data, setData] = useState<T | undefined>(configured ? undefined : preview);
@@ -93,11 +94,20 @@ function Requests() {
 
 function RequestCard({ request, children }: { request: WishlistRequest; children: ReactNode }) {
   return <article className="comic-card request-card form-stack">
-    <UserBadge userId={request.userId} isDemo={request.peer.isDemo} />
-    <h3>{request.peer.wishlist[0]?.name ?? 'Campus wishlist'}</h3>
-    <ul className="request-gifts">{request.peer.wishlist.map((gift, index) => <li key={index}>{gift.name}</li>)}</ul>
-    <p className="muted">{request.peer.vibeTags.join(' · ')}</p>
-    <div className="actions">{children}</div>
+    <details className="request-expand">
+      <summary>
+        <span className="request-summary-copy"><strong>{request.peer.isDemo ? demoName(request.userId) + '’s wishlist' : request.peer.wishlist[0]?.name ?? 'Campus wishlist'}</strong>
+          <span className="muted">{request.peer.wishlist.length} gifts</span>
+          <UserBadge userId={request.userId} isDemo={request.peer.isDemo} />
+        </span>
+        <span className="request-expand-label"><span className="when-closed">Expand</span><span className="when-open">Collapse</span><ChevronDown size={17} aria-hidden="true" /></span>
+      </summary>
+      <div className="request-details form-stack">
+        <ul className="request-gifts">{request.peer.wishlist.map((gift, index) => <li key={index}>{gift.name}</li>)}</ul>
+        <p className="muted">{request.peer.vibeTags.join(' · ')}</p>
+      </div>
+    </details>
+    <div className="actions request-card-actions">{children}</div>
   </article>;
 }
 

@@ -8,9 +8,11 @@ The three team specs in `awh.zip` use the original working name FrostSwap.
 
 - Create a campus account with a camera face check and campus email confirmation, then provide your name, age, state/UT, city, and college during onboarding. Existing accounts complete missing personal or campus details after sign-in before entering the app. These location details are private and self-reported; verified campus identity still comes from the email domain. Then add three or four wishlist gifts and choose one of six per-gift budgets. Discover shows wishlists from compatible budgets and face-checked accounts.
 - A mutual exchange request opens a private DM. Open **Meetup** from Matches or the DM to propose a venue and time. Both partners must confirm the same revision before check-in opens.
+- The signed-in navigation is **Discover**, **Match**, **Wishlist**, **Guide**, **Profile**. Discover and Guide use stable fictional Indian names for AI-curated demo wishlists; those cards remain clearly marked as fictional. Swiping right/accepting gives the card a green directional tint, while left/rejecting gives it a red tint.
 - After a verified exchange or a both-present completion without QR, a private five-question review (punctuality, communication, respect, energy, and an overall 1–5 rating) appears when the app opens. **Later** postpones it until a later app visit. Community cards show average rating and review count. Participants can also plan another meetup with the same match.
 - Chat offers AI generated conversation starters based on each participant's wishlist and public interests. A starter fills the composer for editing; it is never sent automatically.
 - Use the **Wishlist** tab to review incoming requests and browse past meetups and their keepsake photos. Edit gifts and budget from **Profile**. Vibe tags are generated from wishlists. Vibe-based matching is planned.
+- Incoming requests and accepted sent requests can appear in small in-app popups. Wishlist request rows start collapsed and expand to show gifts and tags; they can be expanded or collapsed individually.
 - Use **Unmatch** from either conversation entry point to close the exchange, with optional blocking and reporting.
 
 ## Codebase
