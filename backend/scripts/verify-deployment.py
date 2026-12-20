@@ -20,6 +20,8 @@ def verify(api_url, origin):
     assert status == 200 and json.loads(body).get("status") == "ok", "API health check failed"
     routes = [("/account/face-check", "GET", True), ("/account/face-check", "POST", True),
               ("/signup/face-check", "POST", False),
+              ("/account/presence", "POST", True),
+              ("/users/11111111-1111-4111-8111-111111111111/presence", "GET", True),
               ("/reviews/pending", "GET", True), ("/matches/deployment-probe/starters", "GET", True)]
     for path, method, protected in routes:
         status, headers, _ = request(api_url + path, "OPTIONS", {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react';
 import { BadgeCheck, BookOpen, Cookie, Gamepad2, Gift, HeartHandshake, Lamp, Laptop, Pencil, Shirt, Sparkles, X } from 'lucide-react';
+import { UserBadge } from './presence';
 import type { Card, Wishlist } from '../../backend/src/contracts';
 
 export type Direction = 'LEFT' | 'RIGHT';
@@ -13,8 +14,8 @@ const icons: Record<Wishlist[number]['category'], typeof Gift> = {
 const transform = (x: number, y: number, tilt: number) => `translate3d(${x}px, ${y}px, 0) rotate(${tilt}deg)`;
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
-  card: Card; budget: string; focusOnMount?: boolean; onChoose: (direction: Direction, keyboard: boolean) => Promise<void>;
+export function SwipeCard({ card, budget, focusOnMount = false, practice = false, onChoose }: {
+  card: Card; budget: string; focusOnMount?: boolean; practice?: boolean; onChoose: (direction: Direction, keyboard: boolean) => Promise<void>;
 }) {
   const instructions = useId();
   const element = useRef<HTMLDivElement>(null);
@@ -136,7 +137,9 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
         }}>
         <header className="wishlist-header">
           <span className="exchange-avatar"><Gift size={20} aria-hidden="true" /></span>
-          <div><h2>Campus wishlist</h2><div className="card-meta"><BadgeCheck size={14} /> Campus verified <span>{budget}</span></div></div>
+          <div><h2>{card.isDemo ? 'AI sample wishlist' : 'Campus wishlist'}</h2><div className="card-meta">
+            {card.isDemo ? <span>Practice exchange</span> : <><BadgeCheck size={14} /> Campus verified</>} <span>{budget}</span></div>
+            <UserBadge userId={card.userId} isDemo={card.isDemo} /></div>
         </header>
         <ul className="gift-list">{card.wishlist.map((item, index) => {
           const Icon = icons[item.category];
@@ -148,14 +151,15 @@ export function SwipeCard({ card, budget, focusOnMount = false, onChoose }: {
           <strong>{card.reviewSummary!.averageRating}/5</strong> from {card.reviewSummary!.count} meetup {card.reviewSummary!.count === 1 ? 'partner' : 'partners'}
           <p>Partners described the energy as {card.reviewSummary!.vibeTags.join(', ').toLowerCase()}.</p>
         </div>}
-        <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>
+        {card.isDemo ? <p className="muted demo-description">A sample profile for exploring gift ideas.</p>
+          : <div className="reputation"><BadgeCheck size={15} /> {card.repScore} reputation{card.verifiedSwapper && ' · Verified Swapper'}</div>}
         <span ref={pass} className="gesture-stamp stamp-pass" aria-hidden="true">Pass</span>
-        <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">Exchange</span>
+        <span ref={like} className="gesture-stamp stamp-like" aria-hidden="true">{card.isDemo ? 'Saved' : 'Exchange'}</span>
       </article>
     </div>
     <div className="swipe-actions">
       <button className="button secondary" disabled={busy} onClick={() => void choose('LEFT', true)}><X size={18} /> Pass</button>
-      <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT', true)}><HeartHandshake size={18} /> Request exchange</button>
+      <button className="button primary" disabled={busy} onClick={() => void choose('RIGHT', true)}><HeartHandshake size={18} /> {card.isDemo && !practice ? 'Save demo wishlist' : 'Request exchange'}</button>
     </div>
     <p id={instructions} className="sr-only">Use left arrow to pass or right arrow to request an exchange.</p>
     {error && <p role="alert" className="error">{error}</p>}

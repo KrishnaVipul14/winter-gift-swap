@@ -208,6 +208,18 @@ Resources:
             ApiId: !Ref Api
             Path: /profile/vibe
             Method: PUT
+        AccountPresence:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /account/presence
+            Method: POST
+        UserPresence:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /users/{id}/presence
+            Method: GET
         ChatStarters:
           Type: HttpApi
           Properties:

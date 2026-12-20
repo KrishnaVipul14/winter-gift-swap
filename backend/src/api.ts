@@ -1,4 +1,5 @@
 import { faceVerified, verifyAccountFace } from './face-verification';
+import { demoProfileIds } from './demo-profiles';
 import { complete } from './vibe';
 import { randomUUID } from 'node:crypto';
 import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
@@ -86,6 +87,17 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
     }
     if (['GET /deck', 'POST /swipes'].includes(event.routeKey) && !complete(profile)) return failure(403, 'VIBE_REQUIRED', 'Complete your vibe questions before discovery.');
     switch (event.routeKey) {
+      case 'POST /account/presence': {
+        const input = z.object({ sessionId: z.string().uuid(), active: z.boolean() }).strict().parse(body);
+        await store.recordPresence(id, input.sessionId, input.active);
+        return json(200, { recorded: true });
+      }
+      case 'GET /users/{id}/presence': {
+        const targetId = userId.parse(event.pathParameters?.id);
+        const target = await store.getProfile(targetId);
+        if (!target || target.campus !== profile.campus || await store.blocked(id, targetId)) return json(200, { online: false });
+        return json(200, { online: await store.onlineNow(targetId) });
+      }
       case 'GET /matches/{id}/starters': {
         const match = await store.getMatch(event.pathParameters?.id ?? '');
         if (!match || store.matchClosed(match) || (match.userA !== id && match.userB !== id)) {
@@ -141,6 +153,10 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       }
       case 'POST /swipes': {
         const { targetId, direction } = swipeInput.parse(body);
+        if (demoProfileIds.includes(targetId)) {
+          if (!await store.saveSwipe(id, targetId, direction)) return failure(409, 'ALREADY_SWIPED', 'This demo wishlist was already requested.');
+          return json(200, { matched: false, demo: true });
+        }
         const target = await store.getProfile(targetId);
         if (id === targetId || !target || !complete(target) || target.campus !== profile.campus || !compatibleBudgets(target.budgetTier, profile.budgetTier)
             || !await faceVerified(target.userId, target.email) || await store.blocked(id, targetId)) return failure(403, 'CARD_UNAVAILABLE', 'This card is no longer available.');

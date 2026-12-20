@@ -29,6 +29,7 @@ import {
 import { displayMeetupTime, earliestMeetupTime, meetupTimeInput, verifiedMeetupTime } from './meetup-time';
 import { MeetupMap } from './meetup-map';
 import { SafetyActions } from './safety';
+import { UserBadge } from './presence';
 import { ChatStarters } from './chat-starters';
 import { RepeatMeetup } from './repeat-meetup';
 import { SharedMeetup } from './shared-meetup';
@@ -169,6 +170,7 @@ export function Matches() {
                     Match #{idx + 1} · {match.peer.wishlist[0]?.name ?? 'Swap partner'}
                   </h2>
                   <span className={`status-pill tone-${meta.tone}`}>{meta.label}</span>
+                  <UserBadge userId={match.peer.userId} isDemo={match.peer.isDemo} />
                 </div>
                 <p className="muted match-sub">{match.icebreaker}</p>
                 {match.peer.vibeTags.length > 0 && (
@@ -534,6 +536,7 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
         </span>
         <div className="thread-title">
           <h1>{match?.peer.wishlist[0]?.name ?? 'Swap partner'}</h1>
+          {match && <UserBadge userId={match.peer.userId} isDemo={match.peer.isDemo} />}
           <p className="privacy-label">
             <LockKeyhole size={12} aria-hidden="true" /> Photo-free campus DM
             {match?.peer.verifiedSwapper && (

@@ -1,3 +1,4 @@
+import { demoProfiles } from './demo-profiles';
 import { faceVerified } from './face-verification';
 import type { VibeInput, VibeFeatures } from './contracts';
 import { complete, compare, explanations } from './vibe';
@@ -24,7 +25,7 @@ export function publicProfile(profile: StoredProfile): Profile {
   const { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback } = profile;
   return { userId, wishlist, vibeTags, budgetTier, surpriseIdeas, repScore, verifiedSwaps, aiFallback, vibeComplete: Boolean(complete(profile)) };
 }
-export function card(profile: StoredProfile): Card {
+export function card(profile: Pick<StoredProfile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore' | 'verifiedSwaps'>): Card {
   const { userId, wishlist, vibeTags, repScore, verifiedSwaps } = profile;
   return { userId, wishlist, vibeTags, repScore, sharedInterests: [], verifiedSwapper: verifiedSwaps > 0 };
 }
@@ -95,23 +96,29 @@ export async function deck(profile: StoredProfile, limit: number) {
   const excluded = new Set<unknown>([profile.userId]);
   for (const item of items) {
     if (item.otherUserId) excluded.add(item.otherUserId);
-    if (typeof item.SK === 'string' && /^(SWIPE|BLOCK|BLOCKEDBY)#/.test(item.SK)) excluded.add(item.SK.split('#')[1]);
+    if (typeof item.SK === 'string' && (/^(BLOCK|BLOCKEDBY)#/.test(item.SK) || (item.SK.startsWith('SWIPE#') && item.direction === 'RIGHT'))) excluded.add(item.SK.split('#')[1]);
   }
   const eligible = (candidates as StoredProfile[])
     .filter(candidate => complete(candidate) && !excluded.has(candidate.userId) && compatibleBudgets(profile.budgetTier, candidate.budgetTier));
   const checks = await Promise.all(eligible.map(candidate => faceVerified(candidate.userId, candidate.email)));
-  const selected = eligible.filter((_, index) => checks[index])
+  const people = eligible.filter((_, index) => checks[index]);
+  const demos = people.length < Math.min(6, limit) ? demoProfiles(profile).filter(candidate => !excluded.has(candidate.userId)) : [];
+  const selected = [...people.map(candidate => ({ ...candidate, isDemo: false })), ...demos]
     .sort((a, b) => compare(a, b, profile))
     .slice(0, limit);
-  return Promise.all(selected.map(async candidate => ({ ...card(candidate), sharedInterests: explanations(profile, candidate), reviewSummary: await reviewSummary(candidate.userId) })));
+  return Promise.all(selected.map(async candidate => ({
+    ...card(candidate), isDemo: candidate.isDemo, sharedInterests: explanations(profile, candidate),
+    ...(candidate.isDemo ? {} : { reviewSummary: await reviewSummary(candidate.userId) }),
+  })));
+
 }
 
 export async function saveSwipe(actor: string, target: string, direction: 'LEFT' | 'RIGHT') {
   try {
     await db.send(new PutCommand({
       TableName: table(), Item: { PK: user(actor), SK: 'SWIPE#' + target, direction, createdAt: new Date().toISOString() },
-      ConditionExpression: 'attribute_not_exists(PK) OR direction = :direction',
-      ExpressionAttributeValues: { ':direction': direction },
+      ConditionExpression: 'attribute_not_exists(PK) OR direction = :direction OR direction = :left',
+      ExpressionAttributeValues: { ':direction': direction, ':left': 'LEFT' },
     }));
   } catch (error) {
     if (!isConditional(error)) throw error;
@@ -577,4 +584,16 @@ export async function saveChatStarters(match: Match, actor: string, state: ChatS
     { Put: { TableName: table(), Item: { PK: matchKey(match.matchId), SK: 'STARTERS#' + actor,
       ...state, ownerVersion, peerVersion, createdAt: new Date().toISOString() } } },
   ] }));
+}
+
+export async function recordPresence(actor: string, sessionId: string, active: boolean) {
+  const now = Math.floor(Date.now() / 1000);
+  await db.send(new PutCommand({ TableName: table(), Item: {
+    PK: user(actor), SK: 'PRESENCE#' + sessionId, lastActiveAt: active ? now : 0, expiresAt: now + 120,
+  } }));
+}
+
+export async function onlineNow(actor: string) {
+  const cutoff = Math.floor(Date.now() / 1000) - 90;
+  return (await userItems(actor, 'PRESENCE#')).some(row => typeof row.lastActiveAt === 'number' && row.lastActiveAt > cutoff);
 }

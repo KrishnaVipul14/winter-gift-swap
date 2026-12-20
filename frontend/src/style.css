@@ -799,3 +799,9 @@ input:focus, select:focus, textarea:focus {
 .review-form fieldset { border: var(--border-thin); border-radius: 12px; padding: .8rem; display: grid; gap: .5rem; min-width: 0; }
 .review-form legend { font-weight: 700; }
 .community-summary { padding: .65rem .8rem; border-radius: 10px; background: var(--purple-light); font-size: .85rem; }
+
+.user-presence { display: inline-flex; align-items: center; gap: .35rem; font-size: .76rem; color: var(--muted); white-space: nowrap; }
+.presence-dot { width: 8px; height: 8px; border-radius: 50%; background: #80848a; flex: none; }
+.presence-dot.online { background: #16834b; box-shadow: 0 0 0 2px #16834b20; }
+.ai-badge { color: var(--purple); background: var(--purple-light); border-radius: 8px; padding: .2rem .4rem; }
+.demo-description { font-size: .85rem; }

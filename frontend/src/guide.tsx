@@ -4,7 +4,7 @@ import type { Card } from '../../backend/src/contracts';
 import { SwipeCard } from './deck';
 
 const practice: Card = {
-  sharedInterests: [], userId: 'practice', repScore: 100, verifiedSwapper: false, vibeTags: ['bookish', 'cozy'],
+  sharedInterests: [], isDemo: true, userId: 'practice', repScore: 100, verifiedSwapper: false, vibeTags: ['bookish', 'cozy'],
   wishlist: [
     { name: 'A paperback mystery', category: 'BOOKS' },
     { name: 'A tin of masala chai', category: 'SNACKS' },
@@ -55,7 +55,7 @@ export function GiftfoldGuide({ onComplete, finishLabel }: { onComplete: () => v
       <div className="deck-underlay deck-underlay-2" aria-hidden="true"><span>A little something thoughtful</span></div>
       <div className="deck-underlay deck-underlay-1" aria-hidden="true"><span>Another campus wishlist</span></div>
       <div className="deck-front">
-      <SwipeCard key={step + '-' + practiceRound} card={practice} budget="Practice card" focusOnMount={step === 1} onChoose={async direction => {
+      <SwipeCard practice key={step + '-' + practiceRound} card={practice} budget="Practice card" focusOnMount={step === 1} onChoose={async direction => {
         if (currentStep.current !== step) return;
         const expected = step === 0 ? 'LEFT' : 'RIGHT';
         if (direction === expected) {

@@ -22,7 +22,7 @@ export type Profile = {
   verifiedSwaps: number;
   aiFallback: boolean;
 };
-export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary };
+export type Card = Pick<Profile, 'userId' | 'wishlist' | 'vibeTags' | 'repScore'> & { verifiedSwapper: boolean; sharedInterests: string[]; reviewSummary?: ReviewSummary; isDemo?: boolean };
 
 export type Match = {
   matchId: string;

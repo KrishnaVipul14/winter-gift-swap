@@ -22,6 +22,7 @@ import {
   swipeLocal,
   updateLocalBudget,
 } from './local-store';
+import { PresenceHeartbeat } from './presence';
 import { PendingMeetupFeedback } from './meetup-review';
 import { AccountFaceCheck } from './account-face-check';
 import { LockedMeetup } from './meetup';
@@ -239,7 +240,7 @@ function Landing() {
 }
 
 function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChange?: () => void }) {
-  const [cards, setCards] = useState<Card[] | undefined>(() => (configured ? undefined : getLocalDeck()));
+  const [cards, setCards] = useState<Card[] | undefined>(() => (configured ? undefined : resetLocalDeck()));
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -287,7 +288,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
       return;
     }
 
-    const result = await api<{ matched: boolean; matchId?: string }>('/swipes', 'POST', { targetId: card.userId, direction });
+    const result = await api<{ matched: boolean; matchId?: string; demo?: boolean }>('/swipes', 'POST', { targetId: card.userId, direction });
     if (result.matched && result.matchId) {
       onMatchCountChange?.();
       setCelebration({
@@ -301,7 +302,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
       focusAfterChoice.current = cards?.[position + 1]?.userId ?? cards?.[position - 1]?.userId ?? 'end';
     }
     setCards(current => current?.filter(item => item.userId !== card.userId));
-    setNotice(direction === 'RIGHT' ? 'Exchange request sent.' : 'Wishlist passed.');
+    setNotice(direction === 'RIGHT' ? (result.demo ? 'AI demo wishlist saved.' : 'Exchange request sent.') : 'Wishlist passed.');
   }
 
   return (
@@ -333,17 +334,12 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
               <Link className="button primary" to="/matches">
                 <MessageCircle size={17} /> Open Matches & DMs
               </Link>
-              {!configured && (
-                <button
-                  className="button secondary"
-                  onClick={() => {
-                    setCards(resetLocalDeck());
-                    setNotice('');
-                  }}
-                >
-                  Reload wishlists
-                </button>
-              )}
+              <button className="button secondary" onClick={() => {
+                setCards(configured ? undefined : resetLocalDeck());
+                setNotice('');
+                setError('');
+                setAttempt(value => value + 1);
+              }}>Reload passed wishlists</button>
             </div>
           </div>
         )}
@@ -369,7 +365,7 @@ function Deck({ budget, onMatchCountChange }: { budget: string; onMatchCountChan
           </div>
         )}
       </div>
-      <p className="feed-status sr-only" role="status">
+      <p className="feed-status" role="status">
         {notice}
       </p>
       {celebration && (
@@ -613,7 +609,7 @@ function App() {
                 <Route path="/lock/:lockId" element={profile ? <LockedMeetup actor={actor} /> : <Navigate replace to="/onboarding" />} />
                 <Route path="*" element={<Navigate replace to={profile ? '/deck' : '/onboarding'} />} />
               </Routes>
-              {configured && profile && <PendingMeetupFeedback key={actor} />}
+              {configured && profile && <><PresenceHeartbeat key={'presence-' + actor} /><PendingMeetupFeedback key={actor} /></>}
             </>
           )
         )}

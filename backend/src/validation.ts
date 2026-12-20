@@ -1,3 +1,4 @@
+import { demoProfileIds } from './demo-profiles';
 import { z } from 'zod';
 import { categories, reportReasons, tiers } from './contracts';
 
@@ -27,7 +28,7 @@ export const taggingSchema = z.object({
 
 // Cognito subjects use UUID-shaped hex strings without guaranteed RFC version or variant bits.
 export const userId = z.string().guid();
-export const swipeInput = z.object({ targetId: userId, direction: z.enum(['RIGHT', 'LEFT']) }).strict();
+export const swipeInput = z.object({ targetId: z.union([userId, z.string().refine(id => demoProfileIds.includes(id))]), direction: z.enum(['RIGHT', 'LEFT']) }).strict();
 export const messageInput = z.object({ type: z.literal('TEXT'), body: z.string().trim().min(1).max(1000) }).strict();
 export const spotSchema = z.object({
   spotName: z.string().trim().min(1),
