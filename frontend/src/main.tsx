@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
-import { ArrowRight, BookOpen, Compass, Gift, ListChecks, MapPin, MessageCircle } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Gift, ListChecks, MapPin, MessageCircle, Trophy } from 'lucide-react';
 import { categories, tiers, type Card, type Profile, type Wishlist } from '../../backend/src/contracts';
 import { api, ApiError, configured } from './api';
 import { AuthForm } from './auth';
@@ -501,6 +501,9 @@ function App() {
                       <span className="nav-badge">{configured ? matchCount : getLocalMatches().length}</span>
                     )}
                   </NavLink>
+                  <NavLink to="/achievements">
+                    <Trophy size={19} /> Achievements
+                  </NavLink>
                   <NavLink to="/onboarding">
                     <ListChecks size={19} /> Wishlist
                   </NavLink>
@@ -516,6 +519,15 @@ function App() {
                     <GiftfoldGuide
                       onComplete={() => navigate(profile ? '/deck' : '/onboarding')}
                       finishLabel={profile ? 'Back to wishlists' : 'Create my wishlist'}
+                    />
+                  }
+                />
+                <Route
+                  path="/achievements"
+                  element={
+                    <AchievementsPage
+                      profile={profile}
+                      matchCount={configured ? matchCount : getLocalMatches().length}
                     />
                   }
                 />

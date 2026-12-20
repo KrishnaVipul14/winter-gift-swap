@@ -168,7 +168,24 @@ export async function messages(id: string, after?: string) {
     ? { id, senderId, createdAt, type, proposalPayload }
     : { id, senderId, body, createdAt }) as ThreadMessage[];
 }
-export async function addMessage(id: string, message: ChatMessage) {
+export async function addMessage(id: string, message: ChatMessage, senderId: string, receiverId: string) {
+  const match = await get(matchKey(id), 'META');
+  if (!match || match.status === 'BLOCKED') throw new Error('Match blocked or not found');
+
+  const [newConsecutiveSender, newConsecutiveReceiver] = await Promise.all([
+    incrementConsecutiveMessages(id, senderId, receiverId),
+    resetConsecutiveMessages(id, receiverId),
+  ]);
+
+  const newWarningCount = await incrementWarning(id, senderId);
+
+  if (newConsecutiveSender >= 6) {
+    await incrementWarning(id, senderId);
+    if (newWarningCount >= 5) {
+      await banMatch(id, senderId);
+    }
+  }
+
   await db.send(new TransactWriteCommand({ TransactItems: [
     { ConditionCheck: { TableName: table(), Key: { PK: matchKey(id), SK: 'META' },
       ConditionExpression: 'attribute_exists(PK) AND #status <> :blocked',
@@ -180,6 +197,68 @@ export async function addMessage(id: string, message: ChatMessage) {
 
 export function isConditional(error: unknown) {
   return error instanceof Error && error.name === 'ConditionalCheckFailedException';
+}
+
+function consecutiveKey(matchId: string, userId: string) {
+  return `CONSEC#${matchId}#${userId}`;
+}
+
+function warningKey(matchId: string, userId: string) {
+  return `WARN#${matchId}#${userId}`;
+}
+
+export async function getConsecutiveMessages(matchId: string, userId: string): Promise<number> {
+  const item = await get(consecutiveKey(matchId, userId), 'META');
+  return item ? Number(item.value) : 0;
+}
+
+export async function incrementConsecutiveMessages(matchId: string, senderId: string, otherUserId: string): Promise<number> {
+  const key = consecutiveKey(matchId, senderId);
+  await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: key, SK: 'META' },
+    UpdateExpression: 'SET #val = if_not_exists(#val, :zero) + :one',
+    ExpressionAttributeNames: { '#val': 'value' },
+    ExpressionAttributeValues: { ':one': 1, ':zero': 0 },
+  }));
+  const item = await get(key, 'META');
+  return item ? Number(item.value) : 1;
+}
+
+export async function resetConsecutiveMessages(matchId: string, userId: string): Promise<void> {
+  await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: consecutiveKey(matchId, userId), SK: 'META' },
+    UpdateExpression: 'SET #val = :zero',
+    ExpressionAttributeNames: { '#val': 'value' },
+    ExpressionAttributeValues: { ':zero': 0 },
+  }));
+}
+
+export async function incrementWarning(matchId: string, userId: string): Promise<number> {
+  const key = warningKey(matchId, userId);
+  await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: key, SK: 'META' },
+    UpdateExpression: 'SET #val = if_not_exists(#val, :zero) + :one',
+    ExpressionAttributeNames: { '#val': 'value' },
+    ExpressionAttributeValues: { ':one': 1, ':zero': 0 },
+  }));
+  const item = await get(key, 'META');
+  return item ? Number(item.value) : 1;
+}
+
+export async function getWarningCount(matchId: string, userId: string): Promise<number> {
+  const item = await get(warningKey(matchId, userId), 'META');
+  return item ? Number(item.value) : 0;
+}
+
+export async function banMatch(matchId: string, userId: string): Promise<void> {
+  const match = await get(matchKey(matchId), 'META');
+  if (!match) return;
+  await db.send(new UpdateCommand({
+    TableName: table(), Key: { PK: matchKey(matchId), SK: 'META' },
+    UpdateExpression: 'SET #status = :blocked',
+    ExpressionAttributeNames: { '#status': 'status' },
+    ExpressionAttributeValues: { ':blocked': 'BLOCKED' },
+  }));
 }
 
 export type LockRecord = LockView & {

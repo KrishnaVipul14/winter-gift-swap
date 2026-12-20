@@ -316,6 +316,8 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [warningCount, setWarningCount] = useState(0);
+  const [isBanned, setIsBanned] = useState(false);
   const chatLog = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLInputElement>(null);
 
@@ -397,9 +399,27 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
   }, [matchId]);
 
   useEffect(() => {
+    async function checkWarnings() {
+      if (!configured) return;
+      try {
+        const path = `/matches/warnings?matchId=${matchId}&userId=${actor}`;
+        const result = await api<{ warningCount: number }>(path, 'GET', undefined);
+        if (result?.warningCount >= 5) {
+          setIsBanned(true);
+        } else {
+          setWarningCount(result?.warningCount ?? 0);
+        }
+      } catch {
+        // Ignore errors for warning check
+      }
+    }
+    void checkWarnings();
+  }, [matchId, actor, configured]);
+
+  useEffect(() => {
     const log = chatLog.current;
     if (log) log.scrollTop = log.scrollHeight;
-  }, [busy, messages.length, partnerTyping]);
+  }, [busy, messages.length, partnerTyping, warningCount, isBanned]);
 
   async function sendText(text: string) {
     const clean = text.trim();
@@ -611,6 +631,22 @@ function ChatThread({ actor, matchId }: { actor: string; matchId: string }) {
           <Send size={18} aria-hidden="true" />
         </button>
       </form>
+
+      {isBanned && (
+        <div className="banner error" style={{ marginBottom: '1rem', background: '#ffeef0', border: '1px solid #d73a4a', padding: '0.75rem', borderRadius: '4px' }}>
+          <strong>You have been banned from this match</strong>
+          <p>Too many spam warnings. This match has been closed.</p>
+          <button className="button secondary" onClick={() => navigate('/matches')} style={{ marginTop: '0.5rem' }}>Back to Matches</button>
+        </div>
+      )}
+
+      {warningCount > 0 && (
+        <div className="banner warning" style={{ marginBottom: '1rem', background: '#fffbeb', border: '1px solid #d4c208', padding: '0.75rem', borderRadius: '4px' }}>
+          <strong>Spam warning</strong>
+          <p>You've been warned about sending messages too quickly without a reply. Please wait for your partner to respond.</p>
+          <p>Warnings: {warningCount}/5</p>
+        </div>
+      )}
 
       {match && configured && (
         <details className="match-options" style={{ marginTop: '0.5rem' }}>

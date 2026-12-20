@@ -207,6 +207,13 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         if (report.matchId && !await store.getMatch(report.matchId)) return failure(403, 'FORBIDDEN', 'This match is unavailable.');
         return json(201, { reportId: await store.reportUser(id, report) });
       }
+      case 'GET /matches/warnings': {
+        const matchId = event.queryStringParameters?.matchId;
+        const userId = event.queryStringParameters?.userId;
+        if (!matchId || !userId) return failure(400, 'MISSING_PARAMS', 'Match ID and User ID required.');
+        const warningCount = await store.getWarningCount(matchId, userId);
+        return json(200, { warningCount });
+      }
       case 'GET /matches':
         return json(200, await store.matches(id));
       case 'GET /matches/{id}/messages':
@@ -222,8 +229,9 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         }
         const createdAt = new Date().toISOString();
         const input = messageInput.parse(body);
+        const otherUser = match.userA === id ? match.userB : match.userA;
         const message = { id: `${createdAt}#${randomUUID()}`, senderId: id, body: input.body, createdAt };
-        await store.addMessage(match.matchId, message);
+        await store.addMessage(match.matchId, message, id, otherUser);
         return json(201, message);
       }
       default:
