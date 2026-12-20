@@ -31,7 +31,7 @@ For the judge stage only, set `VITE_DEMO_MODE_ENABLED=true` and optionally `VITE
 
 ## Required account face check
 
-After sign-in, the app checks account verification before loading a profile. Accounts without a saved face check, including accounts created before this requirement, must complete the camera prompt before onboarding or protected app features. The same consent and camera flow is used at signup and on the signed-in account screen. Personal Details includes optional private state/UT, city, and college fields. State and city suggestions are searchable; users can add an unlisted city manually. Known campus email domains can suggest a college, which remains editable. These fields are self-reported profile data, not verified campus identity or matching filters. Local preview stores profile edits in browser storage. If verification service loading fails, use **Retry account verification**; users may also sign out. Deploy the backend update before releasing this frontend so authenticated `GET /profile/details` and `PATCH /profile/details` can load and save location fields.
+After sign-in, the app checks account verification and profile completion before loading protected app routes, presence, or reviews. Accounts without a saved face check, including accounts created before this requirement, must complete the camera prompt. New accounts enter name, age, optional interests, and required state/UT, city, and college during onboarding after email/face verification. Existing accounts with missing required details see a required completion dialog after face verification; they can save details or sign out. State and city suggestions are searchable; users can add an unlisted city manually. Known campus email domains can suggest a college, which remains editable. These fields are self-reported profile data, not verified campus identity or matching filters. Local preview stores profile edits in browser storage. If verification service loading fails, use **Retry account verification**. Deploy the backend update before releasing this frontend so authenticated profile routes support the new flow.
 
 ## Personal Details availability
 
@@ -39,8 +39,8 @@ If Profile cannot load Personal Details, verify that API Gateway exposes both `G
 
 ## Walkthrough
 
-1. Enter your campus email, agree to the camera face check, and capture one visible face. Create the account within five minutes, then confirm your campus email. Use two approved accounts on the same domain to test the exchange.
-2. Add three or four wishlist gifts and choose a budget. Edit personal details from **Profile**. Open **Wishlist** from Profile to update gifts and budget.
+1. Enter your campus email, agree to the camera face check, and capture one visible face. Create the account within five minutes, then confirm your campus email. Complete name, age, and campus state/UT, city, and college in onboarding; interests are optional. Use two approved accounts on the same domain to test the exchange.
+2. Add three or four wishlist gifts and choose a budget. Existing accounts must complete any missing name, age, or campus location after face verification. Edit saved personal and campus details from **Profile**. Open **Wishlist** from Profile to update gifts and budget.
 3. Request an exchange from both accounts, then open the private DM from **Matches**.
 4. Open **Meetup** from Matches or the DM. Propose a venue and a future time in IST. Either partner can suggest a change or reply later. The plan locks after both confirm the same revision.
 5. Open check-in and tap **I’m Here** when the check-in window opens. Use the partner’s QR or the copy-and-paste code. After a verified exchange, each participant can share one meetup keepsake photo, visible to both participants. You can replace or delete your own photo.

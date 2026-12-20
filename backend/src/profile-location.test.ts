@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { handler } from './api';
+import type { ProfileDetails } from './contracts';
 import { indianStates, suggestedCollege } from './locations';
-import { profileDetailsInput } from './validation';
+import { hasCompleteProfileDetails, profileDetailsInput } from './validation';
 import { publicProfile, type StoredProfile } from './store';
 import cities from '../../frontend/src/data/india-cities.json';
 
@@ -35,6 +36,47 @@ test('shared BIT email domain suggests an institution without guessing a branch'
   assert.equal(suggestedCollege('BITMESRA.AC.IN'), 'Birla Institute of Technology');
   assert.equal(suggestedCollege('unknown.ac.in'), undefined);
   assert.equal(suggestedCollege('bitmesra.ac.in.example.com'), undefined);
+});
+
+test('profile completion prompts legacy accounts until both personal and campus details are saved', () => {
+  assert.equal(hasCompleteProfileDetails(undefined), false);
+  assert.equal(hasCompleteProfileDetails(null), false);
+  assert.equal(hasCompleteProfileDetails(details), false);
+  assert.equal(hasCompleteProfileDetails({ ...details, location, displayName: ' ' }), false);
+  assert.equal(hasCompleteProfileDetails({ ...details, location: { ...location, college: '' } }), false);
+  assert.equal(hasCompleteProfileDetails({ ...details, location, suggestedCollege: 'Birla Institute of Technology' }), true);
+});
+
+test('new account profile setup stores personal and campus details in the initial profile write', async t => {
+  const previousKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = '';
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previousKey;
+  });
+  const actor = '11111111-1111-4111-8111-111111111111';
+  let saved: Record<string, any> | undefined;
+  t.mock.method(DynamoDBDocumentClient.prototype, 'send', async (command: any) => {
+    if (command instanceof GetCommand) return command.input.Key?.SK === 'FACE_VERIFICATION'
+      ? { Item: { email: 'student@bitmesra.ac.in', verifiedAt: 'now' } } : {};
+    if (command instanceof PutCommand) { saved = command.input.Item; return {}; }
+    throw new Error('Unexpected profile operation');
+  });
+  const result = await handler({ routeKey: 'PUT /profile', body: JSON.stringify({ age: details.age,
+    details: { ...details, location },
+    wishlist: [{ name: 'Book', category: 'BOOKS' }, { name: 'Pens', category: 'STATIONERY' }, { name: 'Tea', category: 'SNACKS' }],
+    vibe: { version: 1, answers: [1, 2, 3, 4, 5], hobbies: ['Reading'] },
+  }), requestContext: { authorizer: { jwt: { claims: { sub: actor, email: 'student@bitmesra.ac.in', email_verified: true } } } },
+  } as never, {} as never, () => {});
+  assert.ok(result && typeof result === 'object' && result.body);
+  assert.equal(result.statusCode, 200);
+  assert.ok(saved);
+  assert.equal(saved.PK, 'USER#' + actor);
+  assert.equal(saved.displayName, details.displayName);
+  assert.equal(saved.age, details.age);
+  assert.deepEqual(saved.location, location);
+  assert.equal(hasCompleteProfileDetails(saved as ProfileDetails), true);
+  assert.equal('location' in JSON.parse(result.body), false);
 });
 
 test('private location is persisted, editable, scoped to the signed-in user and preserved by legacy edits', async t => {

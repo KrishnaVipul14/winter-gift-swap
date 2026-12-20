@@ -5,10 +5,11 @@ import { indianStates } from '../../backend/src/locations';
 // and additional suggestions. Notice is shipped in public/third-party/.
 import citiesByState from './data/india-cities.json';
 
-export function CampusLocationFields({ value, suggestion, disabled, onChange }: {
+export function CampusLocationFields({ value, suggestion, disabled, required: forceRequired = false, onChange }: {
   value: CampusLocation;
   suggestion?: string;
   disabled: boolean;
+  required?: boolean;
   onChange: (location: CampusLocation) => void;
 }) {
   const id = useId();
@@ -16,7 +17,7 @@ export function CampusLocationFields({ value, suggestion, disabled, onChange }: 
   const [customCity, setCustomCity] = useState(false);
   const stateValid = indianStates.some(state => state === value.state);
   const cities = stateValid ? citiesByState[value.state as keyof typeof citiesByState] : [];
-  const required = Boolean(value.state || value.city || value.college);
+  const required = forceRequired || Boolean(value.state || value.city || value.college);
 
   return <fieldset className="campus-location form-stack" disabled={disabled}>
     <legend>Your campus location</legend>

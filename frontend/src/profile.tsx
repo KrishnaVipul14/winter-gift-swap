@@ -1,11 +1,50 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { CampusLocation, Profile, ProfileDetails } from '../../backend/src/contracts';
-import { profileDetailsInput } from '../../backend/src/validation';
+import { hasCompleteProfileDetails, requiredProfileDetailsInput } from '../../backend/src/validation';
 import { suggestedCollege } from '../../backend/src/locations';
 import { CampusLocationFields } from './campus-location';
 import { api, ApiError, configured } from './api';
 import { getLocalSession, updateLocalDetails } from './local-store';
+
+export function ProfileCompletionGate({ profile, onSignOut, children }: {
+  profile: Profile | null;
+  onSignOut: () => void;
+  children: ReactNode;
+}) {
+  const [details, setDetails] = useState<ProfileDetails | null>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!profile) return;
+    const request = new AbortController();
+    setDetails(undefined);
+    setError('');
+    async function load() {
+      try {
+        const saved = configured ? await api<ProfileDetails>('/profile/details', 'GET', undefined, request.signal)
+          : getLocalSession()?.profileDetails ?? null;
+        if (!request.signal.aborted) setDetails(saved);
+      } catch (cause) {
+        if (!request.signal.aborted) setError(cause instanceof TypeError ? 'Could not connect to the profile service.'
+          : cause instanceof Error ? cause.message : 'Could not check your profile details.');
+      }
+    }
+    void load();
+    return () => request.abort();
+  }, [profile?.userId, attempt]);
+
+  if (!profile || hasCompleteProfileDetails(details)) return <>{children}</>;
+  return <section className="comic-card form-stack frost-form">
+    <h1>Complete your profile</h1>
+    <p>Add your personal details and campus location to continue. You can edit them later in Profile.</p>
+    {error ? <><p role="alert" className="error">{error}</p>
+      <button className="button secondary" onClick={() => setAttempt(value => value + 1)}>Retry profile details</button></>
+      : details === undefined ? <p role="status">Checking your profile details…</p>
+        : <DetailsDialog details={details} completion onDismiss={onSignOut} onSaved={setDetails} />}
+    <button type="button" className="text-button" onClick={onSignOut}>Sign out</button>
+  </section>;
+}
 
 export function ProfilePage({ profile }: { profile: Profile }) {
   return <section className="frost-form form-stack profile-page">
@@ -83,8 +122,9 @@ function PersonalDetails() {
   </section>;
 }
 
-function DetailsDialog({ details, onDismiss, onSaved }: {
+function DetailsDialog({ details, completion = false, onDismiss, onSaved }: {
   details: ProfileDetails | null;
+  completion?: boolean;
   onDismiss: () => void;
   onSaved: (details: ProfileDetails) => void;
 }) {
@@ -109,9 +149,8 @@ function DetailsDialog({ details, onDismiss, onSaved }: {
     setBusy(true);
     setError('');
     try {
-      const hasLocation = Boolean(location.state.trim() || location.city.trim() || location.college.trim());
-      const result = profileDetailsInput.safeParse({ displayName: displayName.trim(), age: Number(age), interests: interests.trim(),
-        ...(hasLocation && { location: { state: location.state, city: location.city.trim(), college: location.college.trim() } }) });
+      const result = requiredProfileDetailsInput.safeParse({ displayName: displayName.trim(), age: Number(age), interests: interests.trim(),
+        location: { state: location.state, city: location.city.trim(), college: location.college.trim() } });
       if (!result.success) {
         setError('Check your name and age. For a campus location, choose a listed state and enter both your city and college.');
         return;
@@ -126,18 +165,18 @@ function DetailsDialog({ details, onDismiss, onSaved }: {
 
   return <dialog ref={dialog} className="comic-card details-dialog" aria-labelledby={title} onCancel={event => {
     event.preventDefault();
-    if (!busy) onDismiss();
+    if (!busy && !completion) onDismiss();
   }}>
     <form className="form-stack" onSubmit={save}>
-      <h2 id={title}>{details?.displayName ? 'Edit personal details' : 'Add personal details'}</h2>
+      <h2 id={title}>{completion ? 'Complete your profile' : details?.displayName ? 'Edit personal details' : 'Add personal details'}</h2>
       <label>Name<input required autoComplete="name" maxLength={60} disabled={busy} value={displayName} onChange={event => setDisplayName(event.target.value)} /></label>
       <label>Age<input required type="number" min={18} max={100} disabled={busy} value={age} onChange={event => setAge(event.target.value)} /></label>
       <label>Interests <textarea maxLength={200} disabled={busy} value={interests} onChange={event => setInterests(event.target.value)} placeholder="Books, board games, campus cafés…" /></label>
-      <CampusLocationFields value={location} suggestion={details?.suggestedCollege} disabled={busy} onChange={setLocation} />
+      <CampusLocationFields required value={location} suggestion={details?.suggestedCollege ?? (!configured ? suggestedCollege(getLocalSession()?.email.split('@')[1] ?? '') : undefined)} disabled={busy} onChange={setLocation} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button className="button primary" disabled={busy || !displayName.trim()}>{busy ? 'Saving…' : 'Save details'}</button>
-        <button type="button" className="button secondary" disabled={busy} onClick={onDismiss}>{details?.displayName ? 'Cancel' : 'Later'}</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={onDismiss}>{completion ? 'Sign out' : details?.displayName ? 'Cancel' : 'Later'}</button>
       </div>
     </form>
   </dialog>;

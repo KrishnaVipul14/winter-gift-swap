@@ -1,20 +1,13 @@
 import { demoProfileIds } from './demo-profiles';
 import { z } from 'zod';
 import { indianStates } from './locations';
-import { categories, reportReasons, tiers } from './contracts';
+import { categories, reportReasons, tiers, type ProfileDetails } from './contracts';
 
 export const budgetSchema = z.object({ budgetTier: z.enum(tiers) }).strict();
 const wishlistItem = z.object({ name: z.string().trim().min(1).max(60), category: z.enum(categories) }).strict();
 export const publicTags = z.array(z.string().trim().min(1).max(24)).min(3).max(5).refine(a => new Set(a.map(x => x.toLowerCase())).size === a.length);
 export const vibeInput = z.object({ version: z.literal(1), answers: z.array(z.number().int().min(1).max(5)).length(5), hobbies: z.array(z.string().trim().min(1).max(40)).min(1).max(8).refine(a => new Set(a.map(x => x.toLowerCase())).size === a.length) }).strict();
 export const vibeEditInput = vibeInput.extend({ vibeTags: publicTags.optional() });
-export const profileInput = z.object({
-  age: z.number().int().min(0).max(100).optional(),
-  vibe: vibeInput.optional(),
-  vibeTags: publicTags.optional(),
-  wishlist: z.array(wishlistItem).min(3).max(4),
-}).strict();
-
 export const campusLocationInput = z.object({
   state: z.enum(indianStates),
   city: z.string().trim().min(1).max(100),
@@ -26,6 +19,21 @@ export const profileDetailsInput = z.object({
   age: z.number().int().min(18).max(100),
   interests: z.string().trim().max(200),
   location: campusLocationInput.optional(),
+}).strict();
+
+export const requiredProfileDetailsInput = profileDetailsInput.extend({ location: campusLocationInput });
+export function hasCompleteProfileDetails(details: ProfileDetails | null | undefined) {
+  if (!details) return false;
+  const { displayName, age, interests, location } = details;
+  return requiredProfileDetailsInput.safeParse({ displayName, age, interests, location }).success;
+}
+
+export const profileInput = z.object({
+  age: z.number().int().min(0).max(100).optional(),
+  details: requiredProfileDetailsInput.optional(),
+  vibe: vibeInput.optional(),
+  vibeTags: publicTags.optional(),
+  wishlist: z.array(wishlistItem).min(3).max(4),
 }).strict();
 
 export const taggingSchema = z.object({

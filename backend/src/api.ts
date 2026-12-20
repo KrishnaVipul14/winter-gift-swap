@@ -64,7 +64,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       const input = profileInput.parse(body);
       if (input.age !== undefined && input.age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const profile = await store.getProfile(id);
-      const age = input.age ?? profile?.age;
+      const age = input.details?.age ?? input.age ?? profile?.age;
       if (age === undefined) return failure(400, 'INVALID_INPUT', 'Enter your age.');
       if (age < 18) return failure(403, 'UNDER_AGE', 'You must be at least 18 to join Giftfold.');
       const vibe = input.vibe ?? profile?.vibe;
@@ -73,7 +73,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
       const generated = vibe && changed ? await generateVibe(input.wishlist, vibe) : {};
       const now = new Date().toISOString();
       const updated = {
-        vibeTags: [], budgetTier: '300_700' as const, surpriseIdeas: [], aiFallback: true, ...profile, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
+        vibeTags: [], budgetTier: '300_700' as const, surpriseIdeas: [], aiFallback: true, ...profile, ...input.details, userId: id, email: identity.email, campus: identity.domain, age, wishlist: input.wishlist,
         ...generated, ...(vibe && { vibe }),
         ...(profile?.tagsEdited && { vibeTags: profile.vibeTags }), ...(input.vibeTags && { vibeTags: input.vibeTags, tagsEdited: true }), ...(profile && { budgetTier: profile.budgetTier }), repScore: profile?.repScore ?? 100, verifiedSwaps: profile?.verifiedSwaps ?? 0,
         priorityBoost: profile?.priorityBoost ?? false, createdAt: profile?.createdAt ?? now, updatedAt: now,
