@@ -56,7 +56,7 @@ Backend changes pushed to `main` under `backend/` deploy through GitHub Actions.
 | Check | Result |
 | --- | --- |
 | Lambda Node.js 24 in Mumbai | AWS documents support in all Regions. |
-| Nova Lite in Mumbai | AWS documents APAC cross-Region inference support. The default is `apac.amazon.nova-lite-v1:0`. The Region and model ID are configurable. |
+| OpenRouter chat completions | The default model is `openrouter/free`; the API key and model are stack parameters. Requests time out after 6 seconds and fall back to deterministic output. |
 | Target AWS account, available credits, OpenRouter request, Cognito email, DynamoDB live transactions, Amplify HTTPS | Verify against the deployment account and stage. |
 | Step Functions, phone geolocation and QR | Implemented. AWS execution and real-phone HTTPS checks are pending. |
 | Preset public venues | BIT Patna catalog populated from public map listings. |
