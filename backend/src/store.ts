@@ -5,10 +5,10 @@ import type { VibeInput, VibeFeatures, WishlistRequests, WishlistRequest, PastMe
 import { complete, compare, explanations } from './vibe';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type QueryCommandInput } from '@aws-sdk/lib-dynamodb';
 import { summarizeReviews, type StoredReview } from './review-summary';
 import type { MeetupReview, PendingMeetupReview, ChatStarterState } from './contracts';
-import { budgetGroup, compatibleBudgets } from './contracts';
+import { budgetGroup, compatibleBudgets, spamLimits } from './contracts';
 import type { ProfileDetails, BudgetTier, Card, ChatMessage, LockView, Match, MeetupDraft, Spot, Outcome, Profile, ProposalMessage, ThreadMessage } from './contracts';
 
 import { evaluate, evaluationTime, reputationEffect, trustSettings } from './trust';
@@ -272,24 +272,7 @@ export async function messages(id: string, after?: string) {
     ? { id, senderId, createdAt, type, proposalPayload }
     : type === 'MEETUP' ? { id, senderId, createdAt, type, meetupPayload, event } : { id, senderId, body, createdAt }) as ThreadMessage[];
 }
-export async function addMessage(id: string, message: ChatMessage, senderId: string, receiverId: string) {
-  const match = await get(matchKey(id), 'META');
-  if (!match || match.status === 'BLOCKED') throw new Error('Match blocked or not found');
-
-  const [newConsecutiveSender, newConsecutiveReceiver] = await Promise.all([
-    incrementConsecutiveMessages(id, senderId, receiverId),
-    resetConsecutiveMessages(id, receiverId),
-  ]);
-
-  const newWarningCount = await incrementWarning(id, senderId);
-
-  if (newConsecutiveSender >= 6) {
-    await incrementWarning(id, senderId);
-    if (newWarningCount >= 5) {
-      await banMatch(id, senderId);
-    }
-  }
-
+export async function addMessage(id: string, message: ChatMessage, receiverId: string) {
   await db.send(new TransactWriteCommand({ TransactItems: [
     { ConditionCheck: { TableName: table(), Key: { PK: matchKey(id), SK: 'META' },
       ConditionExpression: 'attribute_exists(PK) AND #status <> :blocked AND #status <> :unmatched',
@@ -297,72 +280,50 @@ export async function addMessage(id: string, message: ChatMessage, senderId: str
     } },
     { Put: { TableName: table(), Item: { PK: matchKey(id), SK: 'MSG#' + message.id, type: 'TEXT', ...message } } },
   ] }));
+  // The message is already stored, so a tracking failure must not make the client resend it.
+  try { await trackSpam(id, message.senderId, receiverId); }
+  catch (error) { console.error('Spam tracking failed', error); }
 }
 
 export function isConditional(error: unknown) {
   return error instanceof Error && error.name === 'ConditionalCheckFailedException';
 }
 
-function consecutiveKey(matchId: string, userId: string) {
-  return `CONSEC#${matchId}#${userId}`;
-}
+const consecutiveKey = (matchId: string, userId: string) => ({ PK: `CONSEC#${matchId}#${userId}`, SK: 'META' });
+const warningKey = (matchId: string, userId: string) => ({ PK: `WARN#${matchId}#${userId}`, SK: 'META' });
 
-function warningKey(matchId: string, userId: string) {
-  return `WARN#${matchId}#${userId}`;
-}
-
-export async function getConsecutiveMessages(matchId: string, userId: string): Promise<number> {
-  const item = await get(consecutiveKey(matchId, userId), 'META');
-  return item ? Number(item.value) : 0;
-}
-
-export async function incrementConsecutiveMessages(matchId: string, senderId: string, otherUserId: string): Promise<number> {
-  const key = consecutiveKey(matchId, senderId);
-  await db.send(new UpdateCommand({
-    TableName: table(), Key: { PK: key, SK: 'META' },
-    UpdateExpression: 'SET #val = if_not_exists(#val, :zero) + :one',
-    ExpressionAttributeNames: { '#val': 'value' },
-    ExpressionAttributeValues: { ':one': 1, ':zero': 0 },
+async function increment(Key: { PK: string; SK: string }) {
+  const result = await db.send(new UpdateCommand({
+    TableName: table(), Key, UpdateExpression: 'ADD #value :one', ReturnValues: 'UPDATED_NEW',
+    ExpressionAttributeNames: { '#value': 'value' }, ExpressionAttributeValues: { ':one': 1 },
   }));
-  const item = await get(key, 'META');
-  return item ? Number(item.value) : 1;
+  return Number(result.Attributes?.value ?? 0);
 }
 
-export async function resetConsecutiveMessages(matchId: string, userId: string): Promise<void> {
-  await db.send(new UpdateCommand({
-    TableName: table(), Key: { PK: consecutiveKey(matchId, userId), SK: 'META' },
-    UpdateExpression: 'SET #val = :zero',
-    ExpressionAttributeNames: { '#val': 'value' },
-    ExpressionAttributeValues: { ':zero': 0 },
-  }));
+/** Warn from the sixth message in a row without a reply, and close the chat at the warning limit. */
+async function trackSpam(matchId: string, senderId: string, receiverId: string) {
+  const [consecutive] = await Promise.all([
+    increment(consecutiveKey(matchId, senderId)),
+    db.send(new DeleteCommand({ TableName: table(), Key: consecutiveKey(matchId, receiverId) })),
+  ]);
+  if (consecutive <= spamLimits.unansweredMessages) return;
+  if (await increment(warningKey(matchId, senderId)) >= spamLimits.warnings) await closeSpamMatch(matchId);
 }
 
-export async function incrementWarning(matchId: string, userId: string): Promise<number> {
-  const key = warningKey(matchId, userId);
-  await db.send(new UpdateCommand({
-    TableName: table(), Key: { PK: key, SK: 'META' },
-    UpdateExpression: 'SET #val = if_not_exists(#val, :zero) + :one',
-    ExpressionAttributeNames: { '#val': 'value' },
-    ExpressionAttributeValues: { ':one': 1, ':zero': 0 },
-  }));
-  const item = await get(key, 'META');
-  return item ? Number(item.value) : 1;
+/** Only a plain chat closes automatically, so a confirmed meetup is never cancelled by spam warnings. */
+async function closeSpamMatch(matchId: string) {
+  try {
+    await db.send(new UpdateCommand({
+      TableName: table(), Key: { PK: matchKey(matchId), SK: 'META' },
+      UpdateExpression: 'SET #status = :blocked', ConditionExpression: '#status = :chatting',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':blocked': 'BLOCKED', ':chatting': 'CHATTING' },
+    }));
+  } catch (error) { if (!isConditional(error)) throw error; }
 }
 
 export async function getWarningCount(matchId: string, userId: string): Promise<number> {
-  const item = await get(warningKey(matchId, userId), 'META');
-  return item ? Number(item.value) : 0;
-}
-
-export async function banMatch(matchId: string, userId: string): Promise<void> {
-  const match = await get(matchKey(matchId), 'META');
-  if (!match) return;
-  await db.send(new UpdateCommand({
-    TableName: table(), Key: { PK: matchKey(matchId), SK: 'META' },
-    UpdateExpression: 'SET #status = :blocked',
-    ExpressionAttributeNames: { '#status': 'status' },
-    ExpressionAttributeValues: { ':blocked': 'BLOCKED' },
-  }));
+  const { PK, SK } = warningKey(matchId, userId);
+  return Number((await get(PK, SK))?.value ?? 0);
 }
 
 export type LockRecord = LockView & {

@@ -1,119 +1,30 @@
-import { useState, useEffect } from 'react';
-import { Trophy } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import { BadgeArtwork } from './badge-artwork';
+import { BadgeProgress } from './badge-progress';
+import type { Badge } from './badges';
 
-type BadgeRarity =
-  | 'bronze'
-  | 'silver'
-  | 'gold'
-  | 'platinum'
-  | 'diamond'
-  | 'legendary';
+export function BadgeDetailModal({ badge, onClose }: { badge: Badge; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { name, description, rarity, status, progress, total, criteria, concept, secret } = badge;
 
-type BadgeDetail = {
-  id: string;
-  name: string;
-  description: string;
-  rarity: BadgeRarity;
-  status: 'locked' | 'unlocked';
-  progress: number;
-  total: number;
-  criteria: string;
-  earnedDate?: string;
-  concept: string;
-};
-
-export function BadgeDetailModal({ badge, onClose }: { badge: BadgeDetail; onClose: () => void }) {
-  const [isOpen, setIsOpen] = useState(true);
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setIsOpen(true);
-      return;
-    }
-    const handleKeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
-    };
-    const handleClickOutside = (e: MouseEvent) => {
-      if (modalRef.current && modalRef.current.contains(e.target as Node)) setIsOpen(false);
-    };
-    document.addEventListener('keydown', handleKeydown);
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('keydown', handleKeydown);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
-
-  if (!isOpen) return null;
-
-  const { name, description, rarity, status, progress, total, criteria, earnedDate } = badge;
-  const borderColor = rarity === 'legendary' ? '#FF6B00' : '#21160F';
-  const bgColor = rarity === 'legendary' ? '#FFF0DF' : '#FFFFFF';
-  const textColor = rarity === 'legendary' ? '#FF6B00' : '#21160F';
-  const progressPercent = Math.min(100, (progress / total) * 100);
+  // The native dialog handles focus, Escape and the inert background.
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
 
   return (
-    <div className="badge-detail-modal" ref={modalRef}>
-      <div className="badge-detail-modal-overlay" onClick={onClose} />
-      <div className="badge-detail-modal-content" onClick={e => e.stopPropagation()}>
-        <div className="badge-detail-header">
-          <BadgeArtwork
-            concept={badge.concept}
-            size={128}
-            rarity={rarity}
-            status={status}
-          />
-          <button className="badge-detail-close" onClick={onClose} aria-label="Close modal">
-            <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="badge-detail-body">
-          <h2 className="badge-detail-name" style={{ color: textColor }}>{name}</h2>
-          <p className="badge-detail-desc">{description}</p>
-
-          <div className="badge-detail-rarity">
-            <span className="rarity-badge" style={{ background: '#FFF0DF', color: '#FF6B00', borderColor: '#21160F' }}>
-              {rarity.toUpperCase()}
-            </span>
-          </div>
-
-          <div className="badge-detail-criteria">
-            <strong>Criteria:</strong> {criteria}
-          </div>
-
-          {status === 'unlocked' && earnedDate && (
-            <div className="badge-detail-earned">
-              <span>Earned: {earnedDate}</span>
-            </div>
-          )}
-
-          <div className="badge-detail-progress">
-            <div className="progress-track">
-              <div
-                className="progress-filled"
-                style={{ width: `${progressPercent}%` }}
-                aria-valuenow={progress}
-                aria-valuemin={0}
-                aria-valuemax={total}
-              />
-            </div>
-            <span className="progress-text">
-              {progress}/{total}
-            </span>
-          </div>
-        </div>
-
-        <div className="badge-detail-actions">
-          <button className="button primary" onClick={onClose}>
-            Close
-          </button>
-        </div>
+    <dialog ref={dialog} className="badge-detail-modal" aria-labelledby="badge-detail-name" onClose={onClose}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <div className="badge-detail-content">
+        <button type="button" className="badge-detail-close" onClick={() => dialog.current?.close()} aria-label="Close">
+          <X size={24} aria-hidden="true" />
+        </button>
+        <BadgeArtwork concept={concept} size={128} rarity={rarity} status={status} secret={secret} />
+        <h2 id="badge-detail-name" className="badge-detail-name">{name}</h2>
+        <p className="badge-desc">{description}</p>
+        <span className={`rarity-badge ${rarity}`}>{rarity}</span>
+        <p className="badge-detail-criteria"><strong>How to earn it:</strong> {criteria}</p>
+        <BadgeProgress progress={progress} total={total} />
       </div>
-    </div>
+    </dialog>
   );
 }

@@ -33,6 +33,7 @@ import { LockedMeetup } from './meetup';
 import { PrivateSelfie } from './selfie';
 import { ProfileCompletionGate, ProfilePage } from './profile';
 import { WishlistActivity } from './wishlist-activity';
+import { AchievementsPage } from './achievements';
 import { RequestNotifications } from './request-notifications';
 import { budgetLabels, WishlistBudget } from './budget';
 import { LegalPage, legalPages } from './legal';
@@ -571,7 +572,7 @@ function App() {
                     )}
                   </NavLink>
                   <NavLink to="/achievements">
-                    <Trophy size={19} /> Achievements
+                    <Trophy size={19} /> Badges
                   </NavLink>
                   <NavLink to="/wishlist"><Gift size={19} /> Wishlist</NavLink>
                   <NavLink to="/guide">
@@ -593,10 +594,10 @@ function App() {
                 <Route
                   path="/achievements"
                   element={
-                    <AchievementsPage
+                    profile ? <AchievementsPage
                       profile={profile}
                       matchCount={configured ? matchCount : getLocalMatches().length}
-                    />
+                    /> : <Navigate replace to="/onboarding" />
                   }
                 />
                 <Route

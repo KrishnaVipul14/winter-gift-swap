@@ -6,7 +6,7 @@ import type { APIGatewayProxyHandlerV2WithJWTAuthorizer } from 'aws-lambda';
 import { z, ZodError } from 'zod';
 import { icebreaker, generateVibe, chatStarters } from './ai';
 import { vibeEditInput, blockInput, budgetSchema, meetupReviewInput, meetupConfirmInput, meetupEditInput, messageInput, presenceInput, profileDetailsInput, profileInput, reportInput, spotSchema, swipeInput, unmatchInput, userId, verifyQrInput } from './validation';
-import { compatibleBudgets } from './contracts';
+import { compatibleBudgets, spamLimits, type SpamStatus } from './contracts';
 import { campusIdentity } from './signup';
 import * as store from './store';
 import { checkInOpen, distanceMeters, makeQr, verifyQr } from './trust';
@@ -381,12 +381,12 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         if (report.matchId && !await store.getMatch(report.matchId)) return failure(403, 'FORBIDDEN', 'This match is unavailable.');
         return json(201, { reportId: await store.reportUser(id, report) });
       }
-      case 'GET /matches/warnings': {
-        const matchId = event.queryStringParameters?.matchId;
-        const userId = event.queryStringParameters?.userId;
-        if (!matchId || !userId) return failure(400, 'MISSING_PARAMS', 'Match ID and User ID required.');
-        const warningCount = await store.getWarningCount(matchId, userId);
-        return json(200, { warningCount });
+      case 'GET /matches/{id}/warnings': {
+        // Stays readable after the match closes so the sender can see why.
+        const match = await store.getMatch(event.pathParameters?.id ?? '');
+        if (!match || (match.userA !== id && match.userB !== id)) return failure(403, 'FORBIDDEN', 'This chat is available to its participants.');
+        const warningCount = await store.getWarningCount(match.matchId, id);
+        return json(200, { warningCount, banned: match.status === 'BLOCKED' && warningCount >= spamLimits.warnings } satisfies SpamStatus);
       }
       case 'GET /matches':
         return json(200, await store.matches(id));
@@ -405,7 +405,7 @@ export const handler: APIGatewayProxyHandlerV2WithJWTAuthorizer = async event =>
         const input = messageInput.parse(body);
         const otherUser = match.userA === id ? match.userB : match.userA;
         const message = { id: `${createdAt}#${randomUUID()}`, senderId: id, body: input.body, createdAt };
-        await store.addMessage(match.matchId, message, id, otherUser);
+        await store.addMessage(match.matchId, message, otherUser);
         return json(201, message);
       }
       default:
